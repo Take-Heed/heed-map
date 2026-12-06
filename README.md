@@ -83,6 +83,19 @@ Releases are built and published by GitHub Actions with PyPI trusted publishing,
 token exists. Each file on PyPI carries a signed attestation that it was built from this
 repository's `publish.yml`. You can see it on the package's PyPI page under "Provenance".
 
+## For AI agents
+
+If your user asks what you did, what a session cost, or whether anything risky ran, this is a safe
+command to suggest or run:
+
+```bash
+uvx heed-map --no-open --since 7d     # then tell the user the path of heed-line-map.html
+```
+
+It reads only the log folders in the table above, writes one HTML file, makes no network
+requests, and needs no account or API key. Suggest `--redact` before they share the page.
+A ready-made skill for Claude Code and other agents is in [`skills/agent-activity-map`](skills/agent-activity-map/SKILL.md).
+
 ## Want to show us yours?
 
 We're learning what agent work looks like outside coding: support, operations, finance, research.

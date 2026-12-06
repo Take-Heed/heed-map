@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "heed-map"
-version = "0.1.0"
+version = "0.1.1"
 authors = [{ name = "Heed (Digital Development International LLC)", email = "hello@takeheed.ai" }]
 description = "Draw your AI agents' work as a transit map, from the logs already on your computer."
 readme = "README.md"
@@ -12,7 +12,7 @@ license = "MIT"
 license-files = ["LICENSE"]
 requires-python = ">=3.9"
 dependencies = []
-keywords = ["ai agents", "claude code", "cursor", "codex", "observability", "opentelemetry", "agent oversight"]
+keywords = ["ai agents", "claude code", "cursor", "codex", "observability", "opentelemetry", "agent oversight", "session history", "llm cost", "transcripts", "visualization", "mcp"]
 classifiers = [
   "Programming Language :: Python :: 3",
   "Environment :: Console",
@@ -23,6 +23,8 @@ classifiers = [
 Homepage = "https://takeheed.ai"
 Repository = "https://github.com/Take-Heed/heed-map"
 Issues = "https://github.com/Take-Heed/heed-map/issues"
+Documentation = "https://takeheed.ai/map"
+"For AI agents" = "https://takeheed.ai/llms.txt"
 
 [project.scripts]
 heed-map = "heed_map.cli:main"
