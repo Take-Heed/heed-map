@@ -5,6 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "heed-map"
 version = "0.1.0"
+authors = [{ name = "Heed (Digital Development International LLC)", email = "hello@takeheed.ai" }]
 description = "Draw your AI agents' work as a transit map, from the logs already on your computer."
 readme = "README.md"
 license = "MIT"
@@ -20,8 +21,8 @@ classifiers = [
 
 [project.urls]
 Homepage = "https://takeheed.ai"
-Repository = "https://github.com/xandgate/heed-map"
-Issues = "https://github.com/xandgate/heed-map/issues"
+Repository = "https://github.com/Take-Heed/heed-map"
+Issues = "https://github.com/Take-Heed/heed-map/issues"
 
 [project.scripts]
 heed-map = "heed_map.cli:main"

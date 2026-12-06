@@ -77,6 +77,12 @@ branch trains. For a team, send everyone's events to one shared receiver or coll
 - `--redact` keeps the shape (stations, counts, timing, cost, flags) and drops the content. Use it
   when you screen-share or send a map to someone.
 
+## Verifying a release
+
+Releases are built and published by GitHub Actions with PyPI trusted publishing, so no upload
+token exists. Each file on PyPI carries a signed attestation that it was built from this
+repository's `publish.yml`. You can see it on the package's PyPI page under "Provenance".
+
 ## Want to show us yours?
 
 We're learning what agent work looks like outside coding: support, operations, finance, research.
@@ -92,4 +98,8 @@ python3 -m heed_map --no-open            # from src/
 ```
 
 Formats change without notice, so each reader is small and lives in `src/heed_map/sources/`.
-Add a sample log to `tests/` whenever you fix one.
+Add a sample log to `tests/` whenever you fix one. Security issues: see [SECURITY.md](SECURITY.md).
+
+---
+
+Heed is a product of Digital Development International LLC. MIT licensed.
