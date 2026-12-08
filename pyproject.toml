@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "heed-map"
-version = "0.1.2"
+version = "0.1.3"
 authors = [{ name = "Heed (Digital Development International LLC)", email = "hello@takeheed.ai" }]
 description = "Draw your AI agents' work as a transit map, from the logs already on your computer."
 readme = "README.md"

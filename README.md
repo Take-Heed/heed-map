@@ -24,18 +24,16 @@ one file that makes no network requests, and the fonts are embedded in it.
 
 ## Windows
 
-On Windows, agent logs are usually in `%APPDATA%` (e.g., `%APPDATA%\Claude\projects`, `%APPDATA%\Cursor\projects`, `%APPDATA%\Codex\sessions`). heed-map automatically looks there if the default Unix paths don't exist.
+Claude Code, Codex and Cursor keep their logs in your user folder on Windows too
+(`%USERPROFILE%\.claude\projects`, `%USERPROFILE%\.codex\sessions`, `%USERPROFILE%\.cursor\projects`),
+so `heed-map` finds them the same way. If you moved them (for example with `CLAUDE_CONFIG_DIR` or
+`CODEX_HOME`), point at the folder:
 
-If auto-detection fails, point heed-map directly:
-
-```bash
-heed-map --claude %APPDATA%\Claude\projects
-heed-map --cursor %APPDATA%\Cursor\projects
-heed-map --codex %APPDATA%\Codex\sessions
-heed-map --audit %APPDATA%\Heed\logs\heed_audit.jsonl
+```powershell
+heed-map --claude $env:USERPROFILE\.claude\projects
 ```
 
-Home‑folder paths (`C:\Users\…`) are scrubbed to `~` for privacy.
+Home folder paths (`C:\Users\…`) are scrubbed to `~`.
 
 `heed-map sources` shows what was found. Point at other files with `--claude`, `--codex`, `--cursor`,
 `--audit` or `--otel` (each repeats; using any of them turns off auto-detection).

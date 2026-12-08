@@ -92,10 +92,9 @@ def cmd_map(args):
     found = found_sources(args)
     if not found:
         cmd_sources(args)
-        if os.name == "nt":
-        raise SystemExit("\nNo agent logs found. On Windows, logs are often in %APPDATA%\\Claude\\projects, %APPDATA%\\Cursor\\projects, etc. Point heed-map at a log with --claude, --cursor, --codex flags.")
-    else:
-        raise SystemExit("\nNo agent logs found. Point heed-map at a log with the flags above.")
+        hint = (" On Windows they are usually under %USERPROFILE%, e.g. --claude %USERPROFILE%\\.claude\\projects."
+                if os.name == "nt" else "")
+        raise SystemExit("\nNo agent logs found. Point heed-map at a log with the flags above." + hint)
     datasets = []
     for name, paths in found.items():
         mod = SOURCES[name][0]

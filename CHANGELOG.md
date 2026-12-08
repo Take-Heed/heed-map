@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.3 (2026-12-08)
+
+- Fixes 0.1.2, which would not start (an IndentationError in `cli.py`). Don't use 0.1.2.
+- Windows: home folder paths (`C:\Users\name`, either slash) are now scrubbed, and Windows paths get project names.
+- Windows: PowerShell and cmd commands get real stations (`Get-Content` → Peek, `Select-String` → Search),
+  and recursive deletes (`Remove-Item -Recurse`, `rd /s`) get the red lamp like `rm -rf`.
+- README: the Windows section gives the real log folders (`%USERPROFILE%\.claude`, `.codex`, `.cursor`).
+- The version that `heed-map --version` prints now matches the package version.
+
 ## 0.1.1 (2026-12-06)
 
 - For AI agents: a README section on when and how to run heed-map, and a ready-made skill in

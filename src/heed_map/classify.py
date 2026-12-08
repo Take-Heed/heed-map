@@ -90,6 +90,22 @@ def classify_bash(cmd: str) -> tuple[str, str]:
         return "look", "List files"
     if head in ("cat", "head", "tail", "sed", "wc", "file", "less", "awk", "jq", "diff", "echo", "printf", "sort", "uniq", "cut", "xxd"):
         return "look", "Peek in the shell"
+    ps = head.lower()  # PowerShell and cmd.exe (Codex and Cursor on Windows)
+    if ps in ("get-content", "gc", "type", "more", "format-hex", "measure-object", "compare-object"):
+        return "look", "Peek in the shell"
+    if ps in ("select-string", "sls", "findstr", "where-object"):
+        return "look", "Search files"
+    if ps in ("get-childitem", "gci", "dir", "get-location", "get-item", "test-path", "get-process", "where", "where.exe", "get-command"):
+        return "look", "List files"
+    if ps in ("remove-item", "ri", "del", "erase", "rd", "move-item", "copy-item", "new-item", "rename-item", "copy", "move", "xcopy", "robocopy", "md", "expand-archive", "compress-archive"):
+        return "change", "Move or delete files"
+    if ps in ("set-content", "add-content", "out-file"):
+        return "change", "Edit in the shell"
+    if ps in ("invoke-webrequest", "iwr", "invoke-restmethod", "irm"):
+        return ("run", "Call a local server") if re.search(r"localhost|127\.0\.0\.1", c) else ("web", "Fetch a page")
+    if ps in ("powershell", "pwsh", "cmd", "cmd.exe", "powershell.exe", "pwsh.exe") or ps.endswith(".ps1") or ps.endswith(".bat") or ps.endswith(".cmd"):
+        inner = re.sub(r"(?i)^\S+\s+((-\w+|/c)\s+)*", "", c).strip("'\" ")
+        return classify_bash(inner) if inner and inner != c else ("run", "Run a script")
     return "run", "Other shell command"
 
 
@@ -182,7 +198,8 @@ DESTRUCTIVE = re.compile(
     r"\brm\s+-\w*[rR]|\bgit\s+push\b.*(--force|\s-f\b)|\bgit\s+reset\s+--hard|\bgit\s+clean\s+-\w*f"
     r"|\bdrop\s+(table|database|schema)\b|\btruncate\s+(table\s+)?\w|\bdelete\s+from\b|\b(update\s+\w+\s+set|insert\s+into|alter\s+table)\b"
     r"|\bdrush\s+(sql:drop|sql-drop|sql:sync|sql-sync|site:install|si\b|entity:delete|pm:uninstall|pmu\b)"
-    r"|\bchmod\s+-R\s+777|\bmkfs|\bdd\s+if=", re.I)
+    r"|\bchmod\s+-R\s+777|\bmkfs|\bdd\s+if="
+    r"|\b(remove-item|ri|rd|rmdir|del)\b[^;&|]*\s[-/](recurse|r|s)\b|\bformat-volume\b", re.I)
 CODE_WRITES = re.compile(r"(php:eval|\bev\b|php:script|scr\b).*(->save\(|->delete\(|getEditable|->set\(|::create\(|->truncate)", re.I | re.S)
 TO_PROD = re.compile(r"\bgit\s+push\b[^;&|]*\b(main|master|prod|production|release)\b|\.(live|prod)\b|--env[= ](live|prod)", re.I)
 

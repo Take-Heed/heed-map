@@ -10,7 +10,7 @@ HOME = str(Path.home())
 
 SECRET_PATTERNS = [
     (re.compile(r"/(Users|home)/[^/\s]+"), "~"),  # anyone's home folder
-    (re.compile(r"[A-Za-z]:\\\\Users\\\\[^\\\\\\s]+"), "~"),  # Windows home folder
+    (re.compile(r"(?i)\b[A-Z]:[\\/]+Users[\\/]+[^\\/\s]+"), "~"),  # Windows home folder, C:\Users\name or C:/Users/name
     (re.compile(r"\b(Users|home)-[A-Za-z0-9_.]+-"), ""),  # Cursor's project folder names
     (re.compile(r"[\w.+-]+@[\w-]+\.[\w.-]+"), "<email>"),
     (re.compile(r"\b(sk|pk|rk)-[A-Za-z0-9_-]{12,}"), "<key>"),
@@ -56,7 +56,10 @@ def project_of(path: str) -> str | None:
     """'~/dev/acme/api/src/x.py' -> 'acme/api'; '~/dev/site/x' -> 'site'; '~/Documents/x' -> 'Documents'."""
     if not path:
         return None
-    p = re.sub(r"^/(Users|home)/[^/]+", "~", str(path).strip("'\""))
+    p = str(path).strip("'\"")
+    if re.match(r"(?i)^[A-Z]:[\\/]", p):  # Windows: C:\Users\name\dev\x -> ~/dev/x
+        p = re.sub(r"(?i)^[A-Z]:/+Users/+[^/]+", "~", p.replace("\\", "/"))
+    p = re.sub(r"^/(Users|home)/[^/]+", "~", p)
     if not p.startswith("~/") or "/.cursor/" in p or "/.claude/" in p or "/.codex/" in p:
         return None
     parts = p.split("/")

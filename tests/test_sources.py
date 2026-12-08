@@ -35,6 +35,31 @@ class Classify(unittest.TestCase):
         self.assertIsNone(risk_of("run", "Drupal admin (drush)", "Bash", {"command": "drush sqlq 'SELECT 1'"}))
         self.assertIsNotNone(risk_of("change", "Move or delete files", "Bash", {"command": "rm -rf build"}))
         self.assertIsNotNone(risk_of("ship", "Stripe: move money", "mcp__stripe__create_refund", {}))
+        self.assertIsNotNone(risk_of("change", "Move or delete files", "shell", {"command": "Remove-Item -Recurse -Force build"}))
+        self.assertIsNotNone(risk_of("change", "Move or delete files", "shell", {"command": "rd /s /q build"}))
+        self.assertIsNone(risk_of("change", "Move or delete files", "shell", {"command": "Remove-Item notes.txt"}))
+
+
+class WindowsPaths(unittest.TestCase):
+    def test_scrub_hides_windows_home(self):
+        from heed_map.util import scrub
+        for raw in (r"type C:\Users\alice\dev\app\x.py", "cat C:/Users/alice/dev/app/x.py", r"c:\users\alice\x"):
+            self.assertNotIn("alice", scrub(raw), raw)
+
+    def test_project_of_windows(self):
+        from heed_map.util import project_of
+        self.assertEqual(project_of(r"C:\Users\alice\dev\acme\api\src\x.py"), "acme/api")
+        self.assertEqual(project_of("C:/Users/alice/Documents/notes.md"), "Documents")
+        self.assertIsNone(project_of(r"C:\Users\alice\.claude\projects\x.jsonl"))
+
+
+class PowerShell(unittest.TestCase):
+    def test_powershell_commands_get_stations(self):
+        self.assertEqual(classify("shell", {"command": "Get-Content src\\app.py"}), ("look", "Peek in the shell"))
+        self.assertEqual(classify("shell", {"command": "Select-String -Path *.py -Pattern TODO"}), ("look", "Search files"))
+        self.assertEqual(classify("shell", {"command": "Remove-Item -Recurse build"}), ("change", "Move or delete files"))
+        self.assertEqual(classify("shell", {"command": "powershell -NoProfile -Command \"Get-ChildItem\""}), ("look", "List files"))
+        self.assertEqual(classify("shell", {"command": "pwsh -c 'git push origin main'"}), ("ship", "Git push"))
 
 
 class Sources(unittest.TestCase):
