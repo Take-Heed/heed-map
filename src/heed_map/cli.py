@@ -14,6 +14,7 @@ import sys
 import time
 import webbrowser
 from pathlib import Path
+import os
 
 from . import __version__
 from .report import build
@@ -91,6 +92,9 @@ def cmd_map(args):
     found = found_sources(args)
     if not found:
         cmd_sources(args)
+        if os.name == "nt":
+        raise SystemExit("\nNo agent logs found. On Windows, logs are often in %APPDATA%\\Claude\\projects, %APPDATA%\\Cursor\\projects, etc. Point heed-map at a log with --claude, --cursor, --codex flags.")
+    else:
         raise SystemExit("\nNo agent logs found. Point heed-map at a log with the flags above.")
     datasets = []
     for name, paths in found.items():

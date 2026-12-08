@@ -21,7 +21,17 @@ STR = r"""("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|`[^`]*`)"""
 
 
 def detect(root: Path = DEFAULT) -> list:
-    return [root] if root.is_dir() and any(root.glob("**/rollout-*.jsonl")) else []
+    if root.is_dir() and any(root.glob("**/rollout-*.jsonl")):
+        return [root]
+    # Windows fallbacks
+    if os.name == "nt":
+        for candidate in [
+            Path(os.environ.get("APPDATA", "~")).expanduser() / "Codex" / "sessions",
+            Path(os.environ.get("LOCALAPPDATA", "~")).expanduser() / "Codex" / "sessions",
+        ]:
+            if candidate.is_dir() and any(candidate.glob("**/rollout-*.jsonl")):
+                return [candidate]
+    return []
 
 
 def unquote(s: str) -> str:

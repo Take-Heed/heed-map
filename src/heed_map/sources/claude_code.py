@@ -148,7 +148,17 @@ def project_name(rows: list, folder: Path) -> str:
 
 
 def detect(root: Path = DEFAULT) -> list:
-    return [root] if root.is_dir() and any(root.glob("*/*.jsonl")) else []
+    if root.is_dir() and any(root.glob("*/*.jsonl")):
+        return [root]
+    # Windows fallbacks
+    if os.name == "nt":
+        for candidate in [
+            Path(os.environ.get("APPDATA", "~")).expanduser() / "Claude" / "projects",
+            Path(os.environ.get("LOCALAPPDATA", "~")).expanduser() / "Claude" / "projects",
+        ]:
+            if candidate.is_dir() and any(candidate.glob("*/*.jsonl")):
+                return [candidate]
+    return []
 
 
 def load(roots: list, since: float = 0) -> dict:

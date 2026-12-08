@@ -10,6 +10,7 @@ HOME = str(Path.home())
 
 SECRET_PATTERNS = [
     (re.compile(r"/(Users|home)/[^/\s]+"), "~"),  # anyone's home folder
+    (re.compile(r"[A-Za-z]:\\\\Users\\\\[^\\\\\\s]+"), "~"),  # Windows home folder
     (re.compile(r"\b(Users|home)-[A-Za-z0-9_.]+-"), ""),  # Cursor's project folder names
     (re.compile(r"[\w.+-]+@[\w-]+\.[\w.-]+"), "<email>"),
     (re.compile(r"\b(sk|pk|rk)-[A-Za-z0-9_-]{12,}"), "<key>"),

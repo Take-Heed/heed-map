@@ -22,6 +22,21 @@ one file that makes no network requests, and the fonts are embedded in it.
 | Cursor | `~/.cursor/projects/*/agent-transcripts` | Prompts and tool calls (Cursor doesn't log results or tokens) |
 | Heed plugin | `~/.heed/logs/heed_audit.jsonl` | Every call the hook saw, with its decision and risk class |
 
+## Windows
+
+On Windows, agent logs are usually in `%APPDATA%` (e.g., `%APPDATA%\Claude\projects`, `%APPDATA%\Cursor\projects`, `%APPDATA%\Codex\sessions`). heed-map automatically looks there if the default Unix paths don't exist.
+
+If auto-detection fails, point heed-map directly:
+
+```bash
+heed-map --claude %APPDATA%\Claude\projects
+heed-map --cursor %APPDATA%\Cursor\projects
+heed-map --codex %APPDATA%\Codex\sessions
+heed-map --audit %APPDATA%\Heed\logs\heed_audit.jsonl
+```
+
+Home‑folder paths (`C:\Users\…`) are scrubbed to `~` for privacy.
+
 `heed-map sources` shows what was found. Point at other files with `--claude`, `--codex`, `--cursor`,
 `--audit` or `--otel` (each repeats; using any of them turns off auto-detection).
 

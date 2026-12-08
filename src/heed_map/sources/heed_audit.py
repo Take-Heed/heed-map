@@ -5,6 +5,7 @@ No prompts or tokens, so a train is a burst of calls in one session (a new train
 calls the plugin could not check in time and let through: flagged as unchecked.
 """
 from __future__ import annotations
+import os
 
 import json
 from collections import Counter
@@ -16,11 +17,22 @@ from ..util import iso, project_of, read_jsonl, scrub
 NAME = "Heed plugin"
 GAP = 30 * 60
 STATUS = {"allow": "ok", "deny": "blocked", "block": "blocked", "hold": "denied", "require_approval": "denied", "pending": "denied"}
-CANDIDATES = ["~/.heed/logs/heed_audit.jsonl", "~/.hermes/logs/heed_audit.jsonl"]
+CANDIDATES = ["~/.heed/logs/heed_audit.jsonl", "~/.hermes/logs/heed_audit.jsonl", "%APPDATA%/Heed/logs/heed_audit.jsonl", "%LOCALAPPDATA%/Heed/logs/heed_audit.jsonl"]
 
 
 def detect() -> list:
-    return [p for p in (Path(c).expanduser() for c in CANDIDATES) if p.is_file()]
+    found = [p for p in (Path(c).expanduser() for c in CANDIDATES) if p.is_file()]
+    if found:
+        return found
+    # Windows fallbacks
+    if os.name == "nt":
+        for candidate in [
+            Path(os.environ.get("APPDATA", "~")).expanduser() / "Heed" / "logs" / "heed_audit.jsonl",
+            Path(os.environ.get("LOCALAPPDATA", "~")).expanduser() / "Heed" / "logs" / "heed_audit.jsonl",
+        ]:
+            if candidate.is_file():
+                return [candidate]
+    return []
 
 
 def norm(r: dict):

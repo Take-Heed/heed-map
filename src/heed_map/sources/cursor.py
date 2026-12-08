@@ -6,6 +6,7 @@ transcripts don't record tool results or tokens, so there are no errors or costs
 Pair with the Heed plugin's log for decisions and risk.
 """
 from __future__ import annotations
+import os
 
 import re
 from datetime import datetime, timedelta, timezone
@@ -19,7 +20,17 @@ DEFAULT = Path("~/.cursor/projects").expanduser()
 
 
 def detect(root: Path = DEFAULT) -> list:
-    return [root] if root.is_dir() and any(root.glob("*/agent-transcripts/*/*.jsonl")) else []
+    if root.is_dir() and any(root.glob("*/agent-transcripts/*/*.jsonl")):
+        return [root]
+    # Windows fallbacks
+    if os.name == "nt":
+        for candidate in [
+            Path(os.environ.get("APPDATA", "~")).expanduser() / "Cursor" / "projects",
+            Path(os.environ.get("LOCALAPPDATA", "~")).expanduser() / "Cursor" / "projects",
+        ]:
+            if candidate.is_dir() and any(candidate.glob("*/agent-transcripts/*/*.jsonl")):
+                return [candidate]
+    return []
 
 
 def when_of(text: str, fallback: float):

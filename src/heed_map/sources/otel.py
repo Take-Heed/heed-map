@@ -17,6 +17,7 @@ each request's cost is split across the tool calls that share its `request_id`.
 Sub-agent events (`agent_id` set) become branch trains.
 """
 from __future__ import annotations
+import os
 
 import json
 import threading
@@ -33,7 +34,17 @@ DEFAULT = Path("~/.heed/otel").expanduser()
 
 
 def detect(root: Path = DEFAULT) -> list:
-    return [root] if root.is_dir() and any(root.glob("*.jsonl")) else []
+    if root.is_dir() and any(root.glob("*.jsonl")):
+        return [root]
+    # Windows fallbacks
+    if os.name == "nt":
+        for candidate in [
+            Path(os.environ.get("APPDATA", "~")).expanduser() / "Heed" / "otel",
+            Path(os.environ.get("LOCALAPPDATA", "~")).expanduser() / "Heed" / "otel",
+        ]:
+            if candidate.is_dir() and any(candidate.glob("*.jsonl")):
+                return [candidate]
+    return []
 
 
 # --- OTLP JSON -> flat events ---------------------------------------------------------
