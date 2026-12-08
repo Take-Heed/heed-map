@@ -62,6 +62,25 @@ class PowerShell(unittest.TestCase):
         self.assertEqual(classify("shell", {"command": "pwsh -c 'git push origin main'"}), ("ship", "Git push"))
 
 
+class Cli(unittest.TestCase):
+    """The other tests never import cli.py, so 0.1.2 shipped with an IndentationError there."""
+
+    def test_command_starts(self):
+        import os
+        import subprocess
+        env = dict(os.environ, PYTHONPATH=str(Path(__file__).resolve().parents[1] / "src"))
+        out = subprocess.run([sys.executable, "-m", "heed_map", "--version"], env=env, capture_output=True, text=True)
+        self.assertEqual(out.returncode, 0, out.stderr)
+        from heed_map import __version__
+        self.assertIn(__version__, out.stdout)
+
+    def test_version_matches_pyproject(self):
+        import re
+        from heed_map import __version__
+        pyproject = (Path(__file__).resolve().parents[1] / "pyproject.toml").read_text()
+        self.assertEqual(re.search(r'^version = "([^"]+)"', pyproject, re.M).group(1), __version__)
+
+
 class Sources(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp())
