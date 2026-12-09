@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.1.4 (unreleased)
+## 0.1.4 (2026-12-09)
 
 - **The map is written to your temp folder** by default (`heed-map/heed-line-map.html`), not the
   current folder, so a page holding real prompts can't end up committed to a repo. `-o` still works.
