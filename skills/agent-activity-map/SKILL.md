@@ -17,18 +17,21 @@ red lamp on calls a person should have looked at.
 
 ## Steps
 
-1. Pick the window from the user's question: `--since 1d`, `7d`, `30d` (default is everything found).
+1. Pick the window from the user's question: `--since 1d`, `7d`, `30d`, or `90m` for minutes (default is everything found).
 2. Run it without opening a browser, so the user decides when to look:
    ```bash
-   uvx heed-map --no-open --since 7d -o heed-line-map.html
+   uvx heed-map --no-open --since 7d
    ```
+   It writes the map to the system temp folder and prints the path. Don't write it into the user's
+   project with `-o`: the page holds their real prompts and could get committed.
    If `uvx` is missing, use `pipx run heed-map` or `pip install heed-map && heed-map`.
    `uvx heed-map sources` lists what was found if the map looks empty.
 3. Tell the user the file path and how to read it: trains are runs, stations are kinds of action,
    red lamps are calls worth a look (high-risk with no rule, blocked, or unchecked).
 4. Answer their question in a sentence or two from what you know of the session, then point them to
    the map for the full picture. Don't claim exact costs: Claude Code cost is estimated at API list
-   prices (not a subscription bill), and Codex and Cursor logs carry no cost.
+   prices (not a subscription bill; `--no-cost` hides it, `--prices` sets the user's own rates), and
+   Codex and Cursor logs carry no cost.
 5. If they want to share it, rerun with `--redact` (it keeps stations, counts, timing, cost and flags,
    and drops prompts, commands, paths and project names).
 

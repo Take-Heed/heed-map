@@ -9,8 +9,10 @@ fails, what it costs, and which calls a person should have looked at.
 uvx heed-map            # or: pipx run heed-map  ·  pip install heed-map && heed-map
 ```
 
-That finds your logs, writes `heed-line-map.html` and opens it. Nothing is uploaded: the page is
-one file that makes no network requests, and the fonts are embedded in it.
+That finds your logs, writes the map to your temp folder (`heed-map/heed-line-map.html`; the exact
+path is printed) and opens it. It goes there, not into the folder you're in, because the page holds
+your real prompts and you don't want it committed to a repo by accident. Nothing is uploaded: the
+page is one file that makes no network requests, and the fonts are embedded in it.
 
 ## What it reads
 
@@ -56,12 +58,44 @@ Home folder paths (`C:\Users\…`) are scrubbed to `~`.
 ## Options
 
 ```text
-heed-map --since 30d            only the last 30 days (also 12h, 4w, 3m, or 2026-11-01)
+heed-map --since 7d             only the last 7 days (also 30m, 12h, 2w, "7 days", or a date: 2026-11-01)
 heed-map --redact               hide prompts, commands, file paths and project names
+heed-map --no-cost              hide costs (for example on a Claude subscription)
+heed-map --prices my.json       use your own prices (see Costs below)
 heed-map -o team.html --no-open choose the file; don't open a browser
-heed-map --only claude,codex    pick sources
+heed-map --only claude,codex    pick sources: claude, codex, cursor, heed, otel
+heed-map prices                 show the prices used, where they come from, and how to change them
 heed-map listen                 receive Claude Code's OpenTelemetry events on 127.0.0.1:4318
 ```
+
+`--since` units are the usual ones (as in `docker logs --since`): `s`, `m` (minutes), `h`, `d`, `w`.
+A date or time with no timezone means your local time.
+
+## Costs
+
+- **Claude Code logs** record tokens, not money. heed-map prices them at
+  [Anthropic's API list prices](https://platform.claude.com/docs/en/about-claude/pricing)
+  (checked 2026-12-09; `heed-map prices` prints the table), including cache reads and writes, fast mode,
+  and Claude Haiku 5.5's higher rate for prompts over 100,000 tokens. Batch, data-residency and
+  negotiated discounts are not applied.
+- **Over OpenTelemetry**, Claude Code reports its own cost, and heed-map uses that figure as is.
+- **Codex and Cursor** logs carry no cost.
+
+Your bill can differ. On a Claude subscription (Pro, Max, Team) you aren't billed per token, so the
+figure is what the same work would cost on the API; use `--no-cost` to hide it. If you pay a
+different rate, put your prices in `~/.heed/prices.json` (read automatically) or pass a file with
+`--prices`. Prices are USD per million tokens; fields you leave out keep the published price, and
+`"*"` prices any model that has no published price:
+
+```json
+{
+  "claude-opus-5-5": {"input": 3.2, "output": 16, "cache_read": 0.16},
+  "*": {"input": 1, "output": 5}
+}
+```
+
+Fields: `input`, `output`, `cache_read`, `cache_write_5m`, `cache_write_1h`. The page says which
+prices it used.
 
 ## Claude Code over OpenTelemetry
 
@@ -102,7 +136,7 @@ If your user asks what you did, what a session cost, or whether anything risky r
 command to suggest or run:
 
 ```bash
-uvx heed-map --no-open --since 7d     # then tell the user the path of heed-line-map.html
+uvx heed-map --no-open --since 7d     # then tell the user the path it prints
 ```
 
 It reads only the log folders in the table above, writes one HTML file, makes no network

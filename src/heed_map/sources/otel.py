@@ -185,39 +185,98 @@ def load(roots: list, since: float = 0) -> dict:
 
 
 # --- the local receiver ----------------------------------------------------------------
+MAX_BODY = 32 * 1024 * 1024  # one OTLP export; larger requests get 413
+
+
+class BadRequest(Exception):
+    def __init__(self, status: int, text: str):
+        super().__init__(text)
+        self.status, self.text = status, text
+
+
+def read_body(rfile, headers) -> bytes:
+    """The request body, whether sent with Content-Length or chunked, and gunzipped if it is gzip."""
+    if "chunked" in (headers.get("Transfer-Encoding") or "").lower():
+        parts, size = [], 0
+        while True:
+            line = rfile.readline(1024).strip().split(b";")[0]
+            try:
+                n = int(line, 16)
+            except ValueError:
+                raise BadRequest(400, "heed-map: malformed chunked body")
+            if n == 0:
+                rfile.readline(1024)
+                break
+            size += n
+            if size > MAX_BODY:
+                raise BadRequest(413, f"heed-map: request over {MAX_BODY // (1024 * 1024)} MB")
+            parts.append(rfile.read(n))
+            rfile.readline(1024)
+        body = b"".join(parts)
+    else:
+        try:
+            n = int(headers.get("Content-Length") or 0)
+        except ValueError:
+            raise BadRequest(400, "heed-map: bad Content-Length")
+        if n > MAX_BODY:
+            raise BadRequest(413, f"heed-map: request over {MAX_BODY // (1024 * 1024)} MB")
+        body = rfile.read(n) if n > 0 else b""
+    enc = (headers.get("Content-Encoding") or "").lower()
+    if enc == "gzip":
+        import gzip
+        try:
+            body = gzip.decompress(body)
+        except OSError:
+            raise BadRequest(400, "heed-map: Content-Encoding says gzip, but the body isn't gzip")
+        if len(body) > MAX_BODY:
+            raise BadRequest(413, f"heed-map: request over {MAX_BODY // (1024 * 1024)} MB once unzipped")
+    elif enc and enc != "identity":
+        raise BadRequest(415, f"heed-map: can't read Content-Encoding {enc}; send gzip or nothing")
+    return body
+
+
 def serve(host: str = "127.0.0.1", port: int = 4318, out: Path = DEFAULT, quiet: bool = False):
     out.mkdir(parents=True, exist_ok=True)
     lock = threading.Lock()
     counts = {"logs": 0}
 
     class Handler(BaseHTTPRequestHandler):
-        def do_POST(self):
-            body = self.rfile.read(int(self.headers.get("Content-Length") or 0))
-            if self.path.rstrip("/").endswith("/v1/logs"):
-                ctype = self.headers.get("Content-Type", "")
-                if "json" not in ctype:
-                    self.send_response(415)
-                    self.end_headers()
-                    self.wfile.write(b"heed-map listens for OTLP http/json: set OTEL_EXPORTER_OTLP_LOGS_PROTOCOL=http/json")
-                    return
-                try:
-                    payload = json.loads(body or b"{}")
-                except ValueError:
-                    self.send_response(400)
-                    self.end_headers()
-                    return
-                n = sum(len(sl.get("logRecords") or []) for rl in payload.get("resourceLogs") or [] for sl in rl.get("scopeLogs") or [])
-                day = datetime.now(timezone.utc).strftime("%Y-%m-%d")
-                with lock, open(out / f"{day}.jsonl", "a", encoding="utf-8") as f:
-                    f.write(json.dumps(payload, separators=(",", ":")) + "\n")
-                    counts["logs"] += n
-                if not quiet:
-                    print(f"  received {n} event{'s' if n != 1 else ''} ({counts['logs']} so far)", flush=True)
-            # metrics and traces are accepted and dropped, so a shared endpoint doesn't error
-            self.send_response(200)
-            self.send_header("Content-Type", "application/json")
+        def reply(self, status: int, body: bytes, ctype: str = "text/plain; charset=utf-8"):
+            self.send_response(status)
+            self.send_header("Content-Type", ctype)
+            self.send_header("Content-Length", str(len(body)))
+            if status >= 400:
+                self.send_header("Connection", "close")
             self.end_headers()
-            self.wfile.write(b"{}")
+            self.wfile.write(body)
+
+        def do_POST(self):
+            try:
+                is_logs = self.path.rstrip("/").endswith("/v1/logs")
+                if is_logs and "json" not in self.headers.get("Content-Type", ""):
+                    raise BadRequest(415, "heed-map listens for OTLP http/json: set OTEL_EXPORTER_OTLP_LOGS_PROTOCOL=http/json")
+                body = read_body(self.rfile, self.headers)
+                if is_logs:
+                    try:
+                        payload = json.loads(body or b"{}")
+                    except ValueError:
+                        raise BadRequest(400, "heed-map: the body is not valid JSON")
+                    if not isinstance(payload, dict) or not isinstance(payload.get("resourceLogs", []), list):
+                        raise BadRequest(400, 'heed-map: expected an OTLP logs export, a JSON object with "resourceLogs"')
+                    n = sum(len(sl.get("logRecords") or []) for rl in payload.get("resourceLogs") or [] if isinstance(rl, dict)
+                            for sl in rl.get("scopeLogs") or [] if isinstance(sl, dict))
+                    day = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+                    with lock, open(out / f"{day}.jsonl", "a", encoding="utf-8") as f:
+                        f.write(json.dumps(payload, separators=(",", ":")) + "\n")
+                        counts["logs"] += n
+                    if not quiet:
+                        print(f"  received {n} event{'s' if n != 1 else ''} ({counts['logs']} so far)", flush=True)
+                # metrics and traces are accepted and dropped, so a shared endpoint doesn't error
+                self.reply(200, b"{}", "application/json")
+            except BadRequest as e:
+                if not quiet:
+                    print(f"  refused a request: {e.text}", flush=True)
+                self.reply(e.status, e.text.encode())
 
         def log_message(self, *a):
             pass

@@ -12,7 +12,7 @@ from collections import Counter
 from pathlib import Path
 
 from ..classify import make_stop
-from ..util import iso, project_of, read_jsonl, scrub
+from ..util import iso, project_of, read_jsonl, scrub, try_epoch
 
 NAME = "Heed plugin"
 GAP = 30 * 60
@@ -96,15 +96,17 @@ def load(paths: list, since: float = 0, where: str = "") -> dict:
     rows = []
     for p in paths:
         rows += read_jsonl(Path(p))
-    rows = [r for r in rows if (r.get("timestamp") or 0) >= since]
-    rows.sort(key=lambda r: r.get("timestamp") or 0)
+    for r in rows:  # the plugin writes epoch seconds; older or hand-made logs may use ISO text
+        r["_ts"] = try_epoch(r.get("timestamp"))
+    rows = [r for r in rows if r["_ts"] is not None and r["_ts"] >= since]
+    rows.sort(key=lambda r: r["_ts"])
     seen, kept = {}, []
     for r in rows:  # Cursor logs MCP calls twice: "MCP:x" then "x"
         tc = r.get("tool_call") or {}
         name, key = tc.get("tool_name") or "", json.dumps(tc.get("args"), sort_keys=True, default=str)
         if name.startswith("MCP:"):
-            seen[(name[4:], key)] = r.get("timestamp") or 0
-        elif (name, key) in seen and (r.get("timestamp") or 0) - seen[(name, key)] < 10:
+            seen[(name[4:], key)] = r["_ts"]
+        elif (name, key) in seen and r["_ts"] - seen[(name, key)] < 10:
             continue
         kept.append(r)
     by_sess = {}
@@ -124,13 +126,13 @@ def load(paths: list, since: float = 0, where: str = "") -> dict:
         agent = "agent" if agent == "unknown" else agent
         trains.append({"id": "", "source": f"{agent.title()} via Heed plugin" + (f" · {where}" if where else ""),
                        "project": votes.most_common(1)[0][0] if votes else "unknown project",
-                       "when": iso(cur[0][0]["timestamp"]), "prompt": name_train(calls), "cost": None, "replyCost": 0,
+                       "when": iso(cur[0][0]["_ts"]), "prompt": name_train(calls), "cost": None, "replyCost": 0,
                        "stops": [stop(r, n, a) for r, (n, a) in cur], "branches": []})
 
     for calls in by_sess.values():
         cur, last = [], None
         for r, na in calls:
-            ts = r.get("timestamp") or 0
+            ts = r["_ts"]
             if cur and ts - last > GAP:
                 flush(cur)
                 cur = []

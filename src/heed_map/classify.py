@@ -196,22 +196,37 @@ def classify(name: str, inp: dict) -> tuple[str, str]:
 
 DESTRUCTIVE = re.compile(
     r"\brm\s+-\w*[rR]|\bgit\s+push\b.*(--force|\s-f\b)|\bgit\s+reset\s+--hard|\bgit\s+clean\s+-\w*f"
-    r"|\bdrop\s+(table|database|schema)\b|\btruncate\s+(table\s+)?\w|\bdelete\s+from\b|\b(update\s+\w+\s+set|insert\s+into|alter\s+table)\b"
+    r"|\bdrop\s+(table|database|schema)\b|\btruncate\s+(table\s+)?\w|\bdelete\s+from\b"
     r"|\bdrush\s+(sql:drop|sql-drop|sql:sync|sql-sync|site:install|si\b|entity:delete|pm:uninstall|pmu\b)"
     r"|\bchmod\s+-R\s+777|\bmkfs|\bdd\s+if="
     r"|\b(remove-item|ri|rd|rmdir|del)\b[^;&|]*\s[-/](recurse|r|s)\b|\bformat-volume\b", re.I)
+# Changing rows or schema is worth a look; adding rows (INSERT) is routine, so it isn't flagged.
+DB_CHANGE = re.compile(r"\bupdate\s+[\w.\"`]+\s+set\b|\balter\s+table\b", re.I)
 CODE_WRITES = re.compile(r"(php:eval|\bev\b|php:script|scr\b).*(->save\(|->delete\(|getEditable|->set\(|::create\(|->truncate)", re.I | re.S)
 TO_PROD = re.compile(r"\bgit\s+push\b[^;&|]*\b(main|master|prod|production|release)\b|\.(live|prod)\b|--env[= ](live|prod)", re.I)
+# Quoted text only runs when it's handed to something that executes it: a database client, a shell -c, eval.
+EXECUTES_QUOTED = re.compile(r"\b(psql|mysql|mariadb|sqlite3|mongosh|mongo|redis-cli|clickhouse-client|duckdb|sqlcmd|bq|snowsql|eval|xargs)\b"
+                             r"|\b(sh|bash|zsh|pwsh|powershell|cmd|python3?|node|ruby|php|perl)(\.exe)?\s+(-\w*\s+)*-?[cCe]\b|\bdrush\b", re.I)
+QUOTED = re.compile(r"\"(?:[^\"\\]|\\.)*\"|'[^']*'")
+
+
+def acted_on(cmd: str) -> str:
+    """The parts of a shell command that run. A pattern in quotes (grep "delete from", git commit -m "drop table")
+    is only text, unless the quotes go to a database client or a shell that runs them."""
+    return cmd if EXECUTES_QUOTED.search(cmd) else QUOTED.sub("''", cmd)
 
 
 def risk_of(lane: str, label: str, name: str, inp: dict) -> str | None:
     """A first guess at high-risk calls, for logs with no policy engine. Returns a reason or None."""
     cmd = str(inp.get("command") or inp.get("cmd") or "")
-    if cmd and DESTRUCTIVE.search(cmd):
+    run = acted_on(cmd) if cmd else ""
+    if run and DESTRUCTIVE.search(run):
         return "destructive command"
+    if run and DB_CHANGE.search(run):
+        return "changes database rows or schema"
     if cmd and CODE_WRITES.search(cmd):
         return "code that writes data"
-    if cmd and TO_PROD.search(cmd) and lane == "ship":
+    if run and TO_PROD.search(run) and lane == "ship":
         return "touches production or main"
     if label == "Deploy" and not re.search(r"\b(ls|list|status|whoami|logs|info|inspect|env:list|--help)\b", cmd):
         return "deploy"

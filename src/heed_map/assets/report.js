@@ -162,7 +162,7 @@ function renderHeader() {
     ['Runs', fmt(T.trains)], ['Tool calls', fmt(T.calls)], ...(DATA.hasCost ? [[COST, money(T.cost)]] : []),
     ['Needs a person', fmt(needs), needs ? 'bad' : ''], ['Errors', fmt(T.errors), T.errors ? 'warn' : ''],
   ].map(([k, v, c]) => `<div><dt>${k}</dt><dd class="${c || ''}">${v}</dd></div>`).join('')
-    + `<p class="note">${needs ? [T.risky && `${fmt(T.risky)} high-risk with no rule`, T.blocked && `${fmt(T.blocked)} blocked or turned down`, T.unchecked && `${fmt(T.unchecked)} unchecked`].filter(Boolean).join(' · ') + '.' : 'Nothing flagged in this range.'}${DATA.hasCost ? (DATA.costKind === 'reported' ? ' Cost as reported by the agent.' : ' Cost estimated at API list prices.') : ''}</p>`;
+    + `<p class="note">${needs ? [T.risky && `${fmt(T.risky)} high-risk with no rule`, T.blocked && `${fmt(T.blocked)} blocked or turned down`, T.unchecked && `${fmt(T.unchecked)} unchecked`].filter(Boolean).join(' · ') + '.' : 'Nothing flagged in this range.'}${DATA.hasCost ? (DATA.costKind === 'reported' ? ' Cost as reported by the agent.' : ' ' + esc(DATA.costNote || 'Cost estimated at API list prices.')) : ''}</p>`;
   const { head, story } = writeStory();
   document.getElementById('headline').textContent = head;
   const storyEl = document.getElementById('story'); storyEl.innerHTML = '';
@@ -552,7 +552,7 @@ function selectStation(id) {
     <div class="flows"><div class="sec"><h3>Arrives from</h3>${flow(from, 'a')}</div><div class="sec"><h3>Goes on to</h3>${flow(to, 'b')}</div></div>
     ${s.examples?.length && !s.members && !DATA.redacted ? `<div class="sec"><h3>Typical calls</h3><ul class="ex">${s.examples.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></div>` : ''}
     ${show.length ? `<div class="sec"><h3>What to look at</h3><ul class="ex flagged">${show.map((x) => `<li class="${x.status}"><span class="st">${STATUS_NAME[x.status] || x.status} · ${dShort(x.t)}</span> ${esc(x.cmd)}<span class="msg">${esc(x.msg)}</span></li>`).join('')}</ul></div>` : ''}
-    ${!term && !s.members ? `<div class="sec"><button class="btn ${flagged.has(id) ? 'on' : ''}" type="button" id="flag">${flagged.has(id) ? 'Flagged' : 'Flag this station'}</button><p class="note">${flagged.has(id) ? 'In the product, a flag becomes a draft rule for this station, backtested against these trains.' : 'Mark a station whose moves look wrong.'}</p></div>` : ''}`;
+    ${!term && !s.members ? `<div class="sec"><button class="btn ${flagged.has(id) ? 'on' : ''}" type="button" id="flag">${flagged.has(id) ? 'Flagged' : 'Flag this station'}</button><p class="note">${flagged.has(id) ? 'Not saved: flags last until you close this page. In the product, a flag becomes a draft rule for this station, backtested against these trains.' : 'Mark a station whose moves look wrong. Flags are a preview and are not saved.'}</p></div>` : ''}`;
   insp.querySelectorAll('[data-go]').forEach((b) => b.addEventListener('click', () => go(['station', b.dataset.go])));
   insp.querySelector('#flag')?.addEventListener('click', () => { flagged.has(id) ? flagged.delete(id) : flagged.add(id); selectStation(id); });
 }

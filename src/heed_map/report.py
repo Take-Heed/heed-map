@@ -10,12 +10,12 @@ import base64
 import json
 import re
 from collections import Counter, defaultdict
-from datetime import datetime
+from datetime import datetime, timezone
 from importlib import resources
 from pathlib import Path
 
 from .classify import LANES
-from .util import epoch
+from .util import try_epoch
 
 STATUS = {"ok": 0, "error": 1, "denied": 2, "blocked": 3, "unchecked": 4}
 
@@ -48,7 +48,7 @@ def clean_prompt(t: str) -> str:
     return t.replace("</pasted_content>", "").strip()
 
 
-def build(datasets: list, dst: Path, redact: bool = False) -> dict:
+def build(datasets: list, dst: Path, redact: bool = False, cost_note: str = "") -> dict:
     sources, trains, has_cost, cost_kinds = [], [], False, set()
     for d in datasets:
         if not d["trains"]:
@@ -58,8 +58,10 @@ def build(datasets: list, dst: Path, redact: bool = False) -> dict:
         if d.get("hasCost"):
             cost_kinds.add(d.get("costKind", "estimate"))
         trains += d["trains"]
-    trains = [t for t in trains if t.get("when") and all_stops(t)]
-    trains.sort(key=lambda t: t["when"])
+    for t in trains:
+        t["_t"] = try_epoch(t.get("when"))
+    trains = [t for t in trains if t["_t"] is not None and all_stops(t)]  # a run with an unreadable time is left out
+    trains.sort(key=lambda t: t["_t"])
     if not trains:
         raise SystemExit("No agent activity found in that range.")
 
@@ -87,7 +89,7 @@ def build(datasets: list, dst: Path, redact: bool = False) -> dict:
 
     out = []
     for t in trains:
-        ms = int(epoch(t["when"]) * 1000)
+        ms = int(t["_t"] * 1000)
 
         def pack(seq):
             packed = []
@@ -114,6 +116,7 @@ def build(datasets: list, dst: Path, redact: bool = False) -> dict:
         s["samples"] = samples[i] + risks[i]
 
     data = {"sources": sources, "hasCost": has_cost, "costKind": "reported" if cost_kinds == {"reported"} else "estimate",
+            "costNote": cost_note,
             "lanes": LANES, "families": families, "stations": cat, "trains": out, "redacted": redact,
             "built": datetime.now().isoformat(timespec="minutes")}
     fonts = "\n".join(
@@ -129,5 +132,6 @@ def build(datasets: list, dst: Path, redact: bool = False) -> dict:
     dst.parent.mkdir(parents=True, exist_ok=True)
     dst.write_text(html, encoding="utf-8")
     return {"path": dst, "bytes": len(html), "trains": len(trains), "calls": sum(len(all_stops(t)) for t in trains),
-            "stations": len(cat), "from": trains[0]["when"][:10], "to": trains[-1]["when"][:10],
+            "stations": len(cat), "from": datetime.fromtimestamp(trains[0]["_t"], tz=timezone.utc).strftime("%Y-%m-%d"),
+            "to": datetime.fromtimestamp(trains[-1]["_t"], tz=timezone.utc).strftime("%Y-%m-%d"),
             "flags": sum(1 for t in trains for s in all_stops(t) if (s.get("risk") == "high" and s["st"] == "ok") or s["st"] in ("denied", "blocked", "unchecked"))}
