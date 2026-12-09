@@ -24,13 +24,13 @@ from heed_map.util import read_jsonl, scrub  # noqa: E402
 
 def write_jsonl(path: Path, rows):
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text("\n".join(r if isinstance(r, str) else json.dumps(r) for r in rows) + "\n")
+    path.write_text(encoding="utf-8", data="\n".join(r if isinstance(r, str) else json.dumps(r) for r in rows) + "\n")
 
 
 def run_cli(*args):
     import os
-    env = {**os.environ, "PYTHONPATH": str(ROOT / "src"), "HOME": tempfile.gettempdir(), "USERPROFILE": tempfile.gettempdir()}
-    return subprocess.run([sys.executable, "-m", "heed_map", *args], capture_output=True, text=True, env=env, timeout=60)
+    env = {**os.environ, "PYTHONPATH": str(ROOT / "src"), "HOME": tempfile.gettempdir(), "USERPROFILE": tempfile.gettempdir(), "PYTHONIOENCODING": "utf-8"}
+    return subprocess.run([sys.executable, "-m", "heed_map", *args], capture_output=True, text=True, encoding="utf-8", errors="replace", env=env, timeout=60)
 
 
 class Secrets(unittest.TestCase):
@@ -172,7 +172,7 @@ class Prices(unittest.TestCase):
     def test_own_prices_file_overrides(self):
         with tempfile.TemporaryDirectory() as d:
             f = Path(d) / "prices.json"
-            f.write_text(json.dumps({"claude-opus-5-5": {"input": 1, "output": 2}}))
+            f.write_text(json.dumps({"claude-opus-5-5": {"input": 1, "output": 2}}), encoding="utf-8")
             claude_code.set_prices(claude_code.load_prices(f))
             try:
                 self.assertAlmostEqual(claude_code.message_cost("claude-opus-5-5", {"input_tokens": 1e6, "output_tokens": 1e6}), 3.0)
@@ -182,7 +182,7 @@ class Prices(unittest.TestCase):
     def test_bad_prices_file_is_a_clear_error(self):
         with tempfile.TemporaryDirectory() as d:
             f = Path(d) / "prices.json"
-            f.write_text('{"claude-opus-5-5": {"input": "cheap"}}')
+            f.write_text('{"claude-opus-5-5": {"input": "cheap"}}', encoding="utf-8")
             with self.assertRaises(SystemExit) as e:
                 claude_code.load_prices(f)
             self.assertIn("input", str(e.exception))
@@ -204,7 +204,7 @@ class Prices(unittest.TestCase):
             out = d / "map.html"
             r = run_cli("--claude", str(d / "cc"), "--no-cost", "--no-open", "-o", str(out))
             self.assertEqual(r.returncode, 0, r.stderr)
-            self.assertIn('"hasCost":false', out.read_text())
+            self.assertIn('"hasCost":false', out.read_text(encoding="utf-8"))
 
 
 class DefaultOutput(unittest.TestCase):
@@ -232,7 +232,7 @@ class Receiver(unittest.TestCase):
         return r.status, r.read().decode()
 
     def saved(self):
-        return [json.loads(l) for p in self.out.glob("*.jsonl") for l in p.read_text().splitlines()]
+        return [json.loads(l) for p in self.out.glob("*.jsonl") for l in p.read_text(encoding="utf-8").splitlines()]
 
     PAYLOAD = {"resourceLogs": [{"scopeLogs": [{"logRecords": [{"body": {"stringValue": "x"}}]}]}]}
 

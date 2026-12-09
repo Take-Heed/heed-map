@@ -17,7 +17,7 @@ from heed_map.sources import claude_code, codex, cursor, heed_audit, otel  # noq
 
 def write_jsonl(path: Path, rows):
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text("\n".join(json.dumps(r) for r in rows) + "\n")
+    path.write_text(encoding="utf-8", data="\n".join(json.dumps(r) for r in rows) + "\n")
 
 
 class Classify(unittest.TestCase):
@@ -69,7 +69,7 @@ class Cli(unittest.TestCase):
         import os
         import subprocess
         env = dict(os.environ, PYTHONPATH=str(Path(__file__).resolve().parents[1] / "src"))
-        out = subprocess.run([sys.executable, "-m", "heed_map", "--version"], env=env, capture_output=True, text=True)
+        out = subprocess.run([sys.executable, "-m", "heed_map", "--version"], env=env, capture_output=True, text=True, encoding="utf-8", errors="replace")
         self.assertEqual(out.returncode, 0, out.stderr)
         from heed_map import __version__
         self.assertIn(__version__, out.stdout)
@@ -77,7 +77,7 @@ class Cli(unittest.TestCase):
     def test_version_matches_pyproject(self):
         import re
         from heed_map import __version__
-        pyproject = (Path(__file__).resolve().parents[1] / "pyproject.toml").read_text()
+        pyproject = (Path(__file__).resolve().parents[1] / "pyproject.toml").read_text(encoding="utf-8")
         self.assertEqual(re.search(r'^version = "([^"]+)"', pyproject, re.M).group(1), __version__)
 
 
@@ -160,7 +160,7 @@ class Sources(unittest.TestCase):
         d = otel.load([self.tmp / "otel"])
         out = self.tmp / "map.html"
         info = build([d], out, redact=True)
-        html = out.read_text()
+        html = out.read_text(encoding="utf-8")
         self.assertEqual(info["trains"], 1)
         self.assertNotIn("refund it", html)
         self.assertIn("Wix Madefor Display", html)

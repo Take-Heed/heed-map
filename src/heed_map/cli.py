@@ -200,6 +200,11 @@ def cmd_map(args):
 
 
 def main(argv=None):
+    for stream in (sys.stdout, sys.stderr):  # a Windows console or pipe may not take every character we print
+        try:
+            stream.reconfigure(errors="replace")
+        except (AttributeError, ValueError):
+            pass
     argv = sys.argv[1:] if argv is None else argv
     subs = ("map", "sources", "listen", "prices")
     sub = argv[0] if argv and argv[0] in subs else "map"

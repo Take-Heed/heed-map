@@ -7,10 +7,17 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
-        python: ["3.9", "3.12", "3.13"]
+        python: ["3.10", "3.13"]
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
         with:
           python-version: ${{ matrix.python }}
+      - run: python -m unittest discover -s tests -v
+  # The oldest Python heed-map supports. Newer runner images no longer ship 3.9, so use the official image.
+  python-3-9:
+    runs-on: ubuntu-latest
+    container: python:3.9-slim
+    steps:
+      - uses: actions/checkout@v5
       - run: python -m unittest discover -s tests -v
