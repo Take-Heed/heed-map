@@ -100,6 +100,24 @@ class Sources(unittest.TestCase):
         self.assertEqual((t["stops"][0]["l"], t["stops"][0]["st"]), ("Run tests", "error"))
         self.assertAlmostEqual(t["cost"], (1000 * 2 + 100 * 10) / 1e6, places=6)
 
+    def test_missing_prices_are_not_zero(self):
+        self.test_claude_code()
+        root = self.tmp / "projects"
+        path = next(root.rglob("*.jsonl"))
+        path.write_text(path.read_text().replace("claude-sonnet-5-5", "unknown-provider"))
+        t = claude_code.load([root])["trains"][0]
+        self.assertIsNone(t["cost"])
+        self.assertIsNone(t["stops"][0]["c"])
+
+        self.test_otel()
+        path = next((self.tmp / "otel").glob("*.jsonl"))
+        original = path.read_text()
+        for replacement, expected in [("other", None), ("cost_usd", 0.0)]:
+            path.write_text(original.replace("cost_usd", replacement).replace("0.02", "0.0"))
+            t = otel.load([path.parent])["trains"][0]
+            self.assertEqual(t["cost"], expected)
+            self.assertEqual(t["stops"][0]["c"], expected)
+
     def test_codex_exec_cell(self):
         root = self.tmp / "sessions"
         write_jsonl(root / "2026" / "12" / "01" / "rollout-x.jsonl", [

@@ -181,7 +181,7 @@ def cmd_map(args):
         calls = sum(len(t["stops"]) + sum(len(b["stops"]) for b in t["branches"]) for t in d["trains"])
         print(f"  {mod.NAME:<30} {n:>5} runs  {calls:>7,} calls  ({time.time() - t0:.1f}s)")
         if d.get("unpricedModels") and not args.no_cost:
-            print(f"    no price for: {', '.join(d['unpricedModels'])} (counted as $0; see `heed-map prices`)")
+            print(f"    no price for: {', '.join(d['unpricedModels'])} (excluded from cost; see `heed-map prices`)")
         datasets.append(d)
     if not any(d["trains"] for d in datasets):
         where = "; ".join(str(p) for paths in found.values() for p in paths)
@@ -191,8 +191,15 @@ def cmd_map(args):
     info = build(datasets, out, redact=args.redact, cost_note=cost_note)
     print(f"\nWrote {info['path']} ({info['bytes'] // 1024} KB): {info['trains']:,} runs, {info['calls']:,} calls, "
           f"{info['stations']} stations, {info['from']} to {info['to']}.")
+    if not args.no_cost:
+        print(f"Cost data available for {info['priced']:,} of {info['trains']:,} runs.")
     if info["flags"]:
-        print(f"{info['flags']:,} calls need a person (high-risk with no rule, turned down, or unchecked).")
+        labels = {"unknown": "high risk, policy unknown", "unmatched": "no policy match",
+                  "shadow": "shadow only", "pending": "pending approval", "unclear": "unknown decision"}
+        print(f"{info['flags']:,} records flagged for review")
+        for key, count in info["findings"].items():
+            print(f"  {count:,} {labels.get(key, key)}")
+
     if not args.redact:
         print("The page holds your real prompts and commands (secrets scrubbed). Use --redact before sharing it.")
     if not args.no_open:

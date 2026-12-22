@@ -1,6 +1,6 @@
 """Merge parsed sources into one self-contained HTML page.
 
-The page gets a station catalogue and compact trains (each stop is [station, status, cost, risky]);
+The page gets a station catalogue and compact trains (each stop is [station, status, cost, risky, policy, optional example]);
 it does all the counting itself for the selected time range. Fonts are embedded, so the
 page makes no network requests when you open it.
 """
@@ -17,7 +17,7 @@ from pathlib import Path
 from .classify import LANES
 from .util import try_epoch
 
-STATUS = {"ok": 0, "error": 1, "denied": 2, "blocked": 3, "unchecked": 4}
+STATUS = {"ok": 0, "error": 1, "denied": 2, "blocked": 3, "unchecked": 4, "pending": 5, "unclear": 6}
 
 
 def asset(name: str) -> bytes:
@@ -87,6 +87,7 @@ def build(datasets: list, dst: Path, redact: bool = False, cost_note: str = "") 
             cat.append({"id": s["s"], "label": s["l"], "lane": s["lane"]})
         return index[s["s"]]
 
+    findings = Counter()
     out = []
     for t in trains:
         ms = int(t["_t"] * 1000)
@@ -97,12 +98,22 @@ def build(datasets: list, dst: Path, redact: bool = False, cost_note: str = "") 
                 i = sid(s)
                 cmd = "" if redact else s.get("ex", "")
                 examples[i][cmd] += 1
-                risky = 1 if s.get("risk") == "high" and s["st"] == "ok" else 0
+                policy = s.get("policy", "unknown")
+                high = s.get("risk") == "high" and s["st"] == "ok"
+                risky = int(high and policy not in ("matched", "approved", "grace"))
+                if risky:
+                    findings[policy] += 1
+                elif STATUS.get(s["st"], 1) > 1:
+                    findings[s["st"]] += 1
                 if s["st"] != "ok" and len(samples[i]) < 40:
                     samples[i].append({"t": ms, "status": s["st"], "cmd": cmd, "msg": "" if redact else s.get("m", "")})
                 if risky and len(risks[i]) < 40:
-                    risks[i].append({"t": ms, "status": "risky", "cmd": cmd, "msg": s.get("m", "")})
-                packed.append([i, STATUS.get(s["st"], 1), round(s["c"], 6) if s.get("c") else 0, risky])
+                    risks[i].append({"t": ms, "status": policy, "risk": True, "cmd": cmd, "msg": "" if redact else s.get("m", "")})
+                cost = round(s["c"], 6) if s.get("c") is not None else None
+                show_policy = high or (s["st"] == "ok" and policy in ("matched", "approved", "grace", "shadow"))
+                packed.append([i, STATUS.get(s["st"], 1), cost, risky, policy if show_policy else None])
+                if cmd and (risky or STATUS.get(s["st"], 1) > 1):
+                    packed[-1].append(cmd)
             return packed
 
         prompt = clean_prompt(t["prompt"])[:240]
@@ -115,7 +126,7 @@ def build(datasets: list, dst: Path, redact: bool = False, cost_note: str = "") 
         s["examples"] = [] if redact else [e for e, _ in examples[i].most_common(6) if e]
         s["samples"] = samples[i] + risks[i]
 
-    data = {"sources": sources, "hasCost": has_cost, "costKind": "reported" if cost_kinds == {"reported"} else "estimate",
+    data = {"sources": sources, "hasCost": has_cost, "costKind": "reported" if cost_kinds == {"reported"} else "mixed" if len(cost_kinds) > 1 else "estimate",
             "costNote": cost_note,
             "lanes": LANES, "families": families, "stations": cat, "trains": out, "redacted": redact,
             "built": datetime.now().isoformat(timespec="minutes")}
@@ -134,4 +145,4 @@ def build(datasets: list, dst: Path, redact: bool = False, cost_note: str = "") 
     return {"path": dst, "bytes": len(html), "trains": len(trains), "calls": sum(len(all_stops(t)) for t in trains),
             "stations": len(cat), "from": datetime.fromtimestamp(trains[0]["_t"], tz=timezone.utc).strftime("%Y-%m-%d"),
             "to": datetime.fromtimestamp(trains[-1]["_t"], tz=timezone.utc).strftime("%Y-%m-%d"),
-            "flags": sum(1 for t in trains for s in all_stops(t) if (s.get("risk") == "high" and s["st"] == "ok") or s["st"] in ("denied", "blocked", "unchecked"))}
+            "priced": sum(t.get("cost") is not None for t in trains), "flags": sum(findings.values()), "findings": dict(findings)}

@@ -131,7 +131,8 @@ def load(roots: list, since: float = 0) -> dict:
                 c = e.get("cost_usd")
                 if c is None and e.get("cost_usd_micros") is not None:
                     c = e["cost_usd_micros"] / 1e6
-                req_cost[e.get("request_id")] += float(c or 0)
+                if c is not None:
+                    req_cost[e.get("request_id")] += float(c)
         tools_per_req = defaultdict(int)
         for e in evs:
             if e["name"] == "tool_result":
@@ -154,8 +155,8 @@ def load(roots: list, since: float = 0) -> dict:
                 continue
             name, inp = tool_call(e)
             rid = e.get("request_id")
-            cost = req_cost.get(rid, 0) / tools_per_req[rid] if e["name"] == "tool_result" and tools_per_req.get(rid) else 0
-            stop = make_stop(name, inp, status, msg, round(cost, 6))
+            cost = req_cost[rid] / tools_per_req[rid] if e["name"] == "tool_result" and rid in req_cost else None
+            stop = make_stop(name, inp, status, msg, round(cost, 6) if cost is not None else None)
             stop["_t"] = e["t"]
             for k in ("file_path", "path", "notebook_path"):
                 if inp.get(k):
@@ -178,7 +179,7 @@ def load(roots: list, since: float = 0) -> dict:
                 votes[pj] += 1
         project = max(votes, key=votes.get) if votes else (first.get("vcs.repository.name") or first.get("service.name") or "unknown project")
         trains.append({"id": f"ot-{str(pid)[:8]}", "source": NAME, "project": project, "when": first["t"],
-                       "prompt": scrub(prompt or "(no prompt event)", 140), "cost": round(sum(req_cost.values()), 5),
+                       "prompt": scrub(prompt or "(no prompt event)", 140), "cost": round(sum(req_cost.values()), 5) if req_cost else None,
                        "replyCost": round(reply, 5), "stops": main, "branches": branches})
     trains.sort(key=lambda t: t["when"])
     return {"source": NAME, "hasCost": True, "costKind": "reported", "trains": trains}

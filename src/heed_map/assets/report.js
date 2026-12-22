@@ -8,9 +8,11 @@ const LANE_ORDER = ['web', 'look', 'change', 'run', 'ship', 'agents'];
 const ROUTE_ORDER = ['look', 'web', 'agents', 'change', 'run', 'ship'];
 const LANE_C = { look: 'var(--l-look)', change: 'var(--l-change)', run: 'var(--l-run)', ship: 'var(--l-ship)', web: 'var(--l-web)', agents: 'var(--l-agents)', terminal: 'var(--fg)' };
 const SOLID = new Set(['change', 'run', 'ship']);
-const CODE = [null, 'errors', 'denied', 'blocked', 'unchecked'];
-const STATUS_NAME = { error: 'Error', denied: 'Turned down', blocked: 'Blocked', unchecked: 'Unchecked', risky: 'High risk, no rule' };
-const COST = DATA.costKind === 'reported' ? 'Cost' : 'Est. cost';
+const CODE = [null, 'errors', 'denied', 'blocked', 'unchecked', 'pending', 'unclear'];
+const STATUS_KEYS = ['ok', 'error', 'denied', 'blocked', 'unchecked', 'pending', 'unclear'];
+const STATUS_NAME = { error: 'Error', denied: 'Turned down', blocked: 'Blocked', unchecked: 'Unchecked', grace: 'Grace period', matched: 'Policy matched', approved: 'Approved', pending: 'Pending approval',
+  unclear: 'Unknown decision', unknown: 'High risk · policy unknown', unmatched: 'High risk · no policy match', shadow: 'Shadow only' };
+const COST = {reported: 'Reported cost', mixed: 'Reported + estimated cost', estimate: 'Est. cost'}[DATA.costKind];
 // Theme: follows the system, or the reader's choice (same key as takeheed.ai).
 (() => { const saved = localStorage.getItem('heed-theme'); if (saved) document.documentElement.dataset.theme = saved;
   document.getElementById('theme').addEventListener('click', () => {
@@ -30,7 +32,7 @@ for (const t of ALL) {
 const trainById = Object.fromEntries(ALL.map((t) => [t.id, t]));
 const fmt = (n) => n.toLocaleString('en-US');
 const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
-const money = (x) => x == null ? 'n/a' : x < 0.01 ? '<$0.01' : x < 100 ? '$' + x.toFixed(2) : '$' + Math.round(x).toLocaleString('en-US');
+const money = (x) => x == null ? 'n/a' : x === 0 ? '$0.00' : x < 0.01 ? '<$0.01' : x < 100 ? '$' + x.toFixed(2) : '$' + Math.round(x).toLocaleString('en-US');
 const dShort = (t) => new Date(t).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
 const svg = document.getElementById('map');
 const el = (tag, a = {}, p) => { const n = document.createElementNS(NS, tag); for (const k in a) n.setAttribute(k, a[k]); if (p) p.appendChild(n); return n; };
@@ -40,12 +42,12 @@ let A = null, st = {};
 /* ---------- counting for a time range ---------- */
 function aggregate(lo, hi) {
   const T = ALL.filter((t) => t.t >= lo && t.t < hi);
-  const S = CAT.map((c, i) => ({ id: c.id, label: c.label, lane: c.lane, i, calls: 0, errors: 0, denied: 0, blocked: 0, unchecked: 0, risky: 0, cost: 0, pos: 0, visits: 0 }));
+  const S = CAT.map((c, i) => ({ id: c.id, label: c.label, lane: c.lane, i, calls: 0, errors: 0, pending: 0, unclear: 0, denied: 0, blocked: 0, unchecked: 0, risky: 0, priced: 0, cost: 0, pos: 0, visits: 0 }));
   for (const t of T) for (const seq of [t.stops, ...t.branches.map((b) => b.stops)]) {
     const n = seq.length;
-    seq.forEach(([i, code, c, r], k) => { const s = S[i]; s.calls++; s.pos += k / Math.max(1, n - 1); s.cost += c; s.risky += r; if (code) s[CODE[code]]++; });
+    seq.forEach(([i, code, c, r], k) => { const s = S[i]; s.calls++; if (c != null) s.priced++; s.pos += k / Math.max(1, n - 1); s.cost += c; s.risky += r; if (code) s[CODE[code]]++; });
   }
-  const flags = (s) => s.errors + s.denied + s.blocked + s.unchecked + s.risky;
+  const flags = (s) => s.errors + s.pending + s.unclear + s.denied + s.blocked + s.unchecked + s.risky;
   const weight = (s) => s.calls + 40 * flags(s);
   const inRange = (x) => x.t >= lo && x.t < hi;
   const map = new Array(CAT.length), stations = [];
@@ -54,10 +56,10 @@ function aggregate(lo, hi) {
     const keep = row.length > MAXPER + 1 ? row.slice(0, MAXPER) : row, rest = row.slice(keep.length);
     for (const s of keep) { map[s.i] = s.id; s.samples = CAT[s.i].samples.filter(inRange); s.examples = CAT[s.i].examples; stations.push(s); }
     if (rest.length) {
-      const m = { id: 'more-' + lane, label: `+${rest.length} more`, lane, members: rest, calls: 0, errors: 0, denied: 0, blocked: 0, unchecked: 0, risky: 0, cost: 0, pos: 0, samples: [], examples: [] };
+      const m = { id: 'more-' + lane, label: `+${rest.length} more`, lane, members: rest, calls: 0, errors: 0, pending: 0, unclear: 0, denied: 0, blocked: 0, unchecked: 0, risky: 0, priced: 0, cost: 0, pos: 0, samples: [], examples: [] };
       for (const s of rest) {
         map[s.i] = m.id;
-        for (const k of ['calls', 'errors', 'denied', 'blocked', 'unchecked', 'risky', 'cost', 'pos']) m[k] += s[k];
+        for (const k of ['calls', 'errors', 'pending', 'unclear', 'denied', 'blocked', 'unchecked', 'risky', 'priced', 'cost', 'pos']) m[k] += s[k];
         m.samples.push(...CAT[s.i].samples.filter(inRange));
       }
       stations.push(m);
@@ -78,7 +80,7 @@ function aggregate(lo, hi) {
   }
   const edgeList = [...edges].map(([k, n]) => { const [a, b] = k.split('>'); return { a, b, n }; }).sort((x, y) => y.n - x.n);
   byId.prompt = { id: 'prompt', label: 'Start', lane: 'terminal', calls: T.length, avgPos: 0, rank: -1 };
-  byId.reply = { id: 'reply', label: 'Finish', lane: 'terminal', calls: T.length, avgPos: 1, rank: -1, cost: reply };
+  byId.reply = { id: 'reply', label: 'Finish', lane: 'terminal', calls: T.length, avgPos: 1, rank: -1, priced: T.filter(t => t.cost != null).length, cost: reply };
   const allS = [...stations, byId.prompt, byId.reply];
   const total = stations.reduce((n, s) => n + s.calls, 0) || 1;
   const areas = [];
@@ -87,7 +89,7 @@ function aggregate(lo, hi) {
     if (!ls.length) continue;
     const sum = (k) => ls.reduce((n, s) => n + s[k], 0);
     areas.push({ id: lane, name: DATA.lanes[lane], calls: sum('calls'), share: Math.round(100 * sum('calls') / total), errors: sum('errors'),
-      blocked: sum('blocked') + sum('denied'), unchecked: sum('unchecked'), risky: sum('risky'), cost: sum('cost'),
+      blocked: sum('blocked') + sum('denied') + sum('pending') + sum('unclear'), unchecked: sum('unchecked'), risky: sum('risky'), priced: sum('priced'), cost: sum('cost'),
       top: [...ls].sort((a, b) => b.calls - a.calls).slice(0, 5).map((s) => s.id), stations: ls.reduce((n, s) => n + (s.members ? s.members.length : 1), 0) });
   }
   const families = [];
@@ -103,7 +105,7 @@ function aggregate(lo, hi) {
     if (!route.length) route = [Object.entries(share).sort((a, b) => b[1] - a[1])[0][0]];
     const costed = ft.filter((t) => t.cost != null), csum = costed.reduce((n, t) => n + t.cost, 0);
     families.push({ ...f, route, trains: ft.length, share: Math.round(100 * ft.length / T.length), avgStops: Math.round(ft.reduce((n, t) => n + t.n, 0) / ft.length),
-      cost: costed.length ? csum : null, avgCost: costed.length ? csum / costed.length : null,
+      cost: costed.length ? csum : null, priced: costed.length, avgCost: costed.length ? csum / costed.length : null,
       errors: ft.reduce((n, t) => n + t.errors, 0), soft: ft.reduce((n, t) => n + t.soft, 0),
       topStations: Object.entries(sc).sort((a, b) => b[1] - a[1]).slice(0, 5),
       samples: [...ft].sort((a, b) => (b.cost ?? 0) - (a.cost ?? 0) || b.n - a.n).slice(0, 3).map((t) => t.prompt.slice(0, 90)) });
@@ -112,21 +114,86 @@ function aggregate(lo, hi) {
   const costed = T.filter((t) => t.cost != null);
   return { T, lo, hi, map, raw: S.filter((s) => s.calls), stations: allS, st: byId, edges: edgeList, areas, area: Object.fromEntries(areas.map((a) => [a.id, a])),
     families, fam: Object.fromEntries(families.map((f) => [f.id, f])),
-    totals: { trains: T.length, calls: sum('calls'), cost: costed.length ? costed.reduce((n, t) => n + t.cost, 0) : null,
-      errors: sum('errors'), blocked: sum('blocked') + sum('denied'), unchecked: sum('unchecked'), risky: sum('risky'),
+    totals: { priced: costed.length, trains: T.length, calls: sum('calls'), cost: costed.length ? costed.reduce((n, t) => n + t.cost, 0) : null,
+      errors: sum('errors'), blocked: sum('blocked') + sum('denied') + sum('pending') + sum('unclear'), unchecked: sum('unchecked'), risky: sum('risky'),
       subs: T.reduce((n, t) => n + t.branches.length, 0) } };
 }
 
 /* ---------- header and the written summary ---------- */
 function plural(n, one, many = one + 's') { return `${fmt(n)} ${n === 1 ? one : many}`; }
+const advice = {
+  unchecked: 'Check plugin availability and the audit reason. Retest the failing check before relying on enforcement.',
+  pending: 'Find the final decision in Heed before retrying this request.',
+  unclear: 'Verify the decision in the original audit record and check the plugin version.',
+  blocked: 'Check whether the block was expected. Investigate repeated retries before changing the rule.',
+  denied: 'Check who declined the request and review the requested scope before retrying.',
+  shadow: 'Compare the simulated decision with the intended outcome before enabling enforcement.',
+  unmatched: 'Test a narrowly scoped approval rule in shadow mode.',
+  unknown: 'Check the corresponding audit record for a policy decision before adding a rule.'
+};
+function reviewGroups(trains) {
+  const groups = new Map();
+  for (const t of trains) for (const [i, code, , risk, policy] of allStops(t)) {
+    const kind = code > 1 ? STATUS_KEYS[code] : risk ? policy : null;
+    if (!kind) continue;
+    const key = JSON.stringify([i, kind, t.source]);
+    if (!groups.has(key)) groups.set(key, {station: CAT[i], kind, source: t.source, runs: new Set(), count: 0});
+    const g = groups.get(key);
+    g.count++;
+    g.runs.add(t);
+  }
+  const priority = ['unchecked', 'unmatched', 'pending', 'unclear', 'shadow', 'blocked', 'denied', 'unknown'];
+  return [...groups.values()].sort((a,b) => priority.indexOf(a.kind) - priority.indexOf(b.kind) || b.count - a.count);
+}
+function renderReview() {
+  const panel = document.getElementById('review');
+  const groups = reviewGroups(A.T);
+  panel.hidden = !groups.length;
+  panel.replaceChildren();
+  if (!groups.length) return;
+  const heading = document.createElement('summary');
+  heading.textContent = 'Recommended reviews · ' + plural(groups.length, 'group');
+  panel.append(heading);
+  for (const {station, kind, source, count, runs} of groups) {
+    const row = document.createElement('div');
+    let tip = advice[kind];
+    if (kind === 'unknown' || kind === 'unmatched' || kind === 'shadow') {
+      if (station.id === 'git-push' && kind === 'unmatched') tip = 'Check the remote and protected branch scope first. Then test a narrowly scoped rule in shadow mode.';
+      else if (station.id === 'git-push') tip += ' Check the remote and branch. Consider requiring approval for protected branches.';
+      else if (station.label.includes('drush')) tip += ' Separate read-only Drupal checks from production changes.';
+      else if (station.lane === 'look') tip += ' Verify whether the read exposed sensitive data.';
+      else if (station.lane === 'run') tip += ' Check the full command for writes or external calls.';
+      else tip += ' Verify the target environment and scope of the change.';
+    }
+    row.innerHTML = `<b>${esc(station.label)} · ${plural(count, 'record')}</b>
+      <p class="note">${STATUS_NAME[kind]} · ${esc(source)}</p><p>${esc(tip)}</p>`;
+    const select = document.createElement('select');
+    select.setAttribute('aria-label', 'Run for ' + station.label);
+    const list = [...runs].reverse();
+    for (const t of list) select.add(new Option(new Date(t.t).toLocaleString() + ' · ' + t.project));
+    const btn = document.createElement('button');
+    btn.className = 'btn';
+    btn.textContent = 'Inspect run';
+    btn.onclick = () => { traceTrain(list[select.selectedIndex]); insp.scrollIntoView({block:'center'}); };
+    row.append(select, btn);
+    panel.append(row);
+  }
+}
+
+function coveredCost(s) {
+  return DATA.hasCost && s.priced ? money(s.cost) + ' (' + fmt(s.priced) + '/' + fmt(s.calls) + ' calls)' : 'n/a';
+}
 function writeStory() {
   const T = A.totals, S = A.raw, story = []; // real stations, not folded "+N more" stops
   if (!T.trains) return { head: 'Nothing ran in this range.', story };
   const d0 = dShort(A.T[0].t), d1 = dShort(A.T.at(-1).t);
   let head = `${plural(T.trains, 'run')} made ${plural(T.calls, 'tool call')} ${d0 === d1 ? 'on ' + d0 : `between ${d0} and ${d1}`}`;
-  head += DATA.hasCost && T.cost != null ? `, costing about ${money(T.cost)} at API prices.` : '.';
+  head += '.';
+  if (DATA.hasCost) head += T.priced
+    ? ` ${COST} ${money(T.cost)} across ${fmt(T.priced)} of ${plural(T.trains, 'run')}.`
+    : ' Cost unavailable for this range.';
   const f0 = [...A.families].sort((a, b) => b.trains - a.trains)[0];
-  story.push({ text: `Most of it was ${f0.name.toLowerCase()} work: ${plural(f0.trains, 'run')} (${f0.share}%), averaging ${f0.avgStops} stops` + (f0.avgCost != null ? ` and ${money(f0.avgCost)} each.` : '.'), ref: ['family', f0.id] });
+  story.push({ text: `Most of it was ${f0.name.toLowerCase()} work: ${plural(f0.trains, 'run')} (${f0.share}%), averaging ${f0.avgStops} stops` + (f0.avgCost != null ? ` and ${money(f0.avgCost)} per priced run (${f0.priced}/${f0.trains}).` : '.'), ref: ['family', f0.id] });
   const proj = {};
   for (const t of A.T) proj[t.project] = (proj[t.project] || 0) + t.n;
   const pj = Object.entries(proj).sort((a, b) => b[1] - a[1]);
@@ -138,15 +205,15 @@ function writeStory() {
   if (trouble && trouble.errors >= 2) story.push({ text: `Trouble spot: “${trouble.label}” failed ${trouble.errors} times, ${(100 * trouble.errors / trouble.calls).toFixed(0)}% of its calls.`, ref: ['station', trouble.id], tone: 'err' });
   if (T.risky) {
     const r = S.filter((s) => s.risky).sort((a, b) => b.risky - a.risky);
-    story.push({ text: `${plural(T.risky, 'high-risk call')} went through with no rule in place, mostly at “${r[0].label}”${r[1] ? ` and “${r[1].label}”` : ''}.`, ref: ['station', r[0].id], tone: 'bad' });
+    story.push({ text: `${plural(T.risky, 'high-risk call')} flagged for review, mostly at “${r[0].label}”${r[1] ? ` and “${r[1].label}”` : ''}.`, ref: ['station', r[0].id], tone: 'bad' });
   }
   if (T.unchecked) {
     const u = S.filter((s) => s.unchecked).sort((a, b) => b.unchecked - a.unchecked)[0];
-    story.push({ text: `${plural(T.unchecked, 'call')} went through unchecked: Heed’s own check timed out and let ${T.unchecked === 1 ? 'it' : 'them'} pass.`, ref: ['station', u.id], tone: 'bad' });
+    story.push({ text: `${plural(T.unchecked, 'call')} recorded a fail-open event.`, ref: ['station', u.id], tone: 'bad' });
   }
   if (DATA.hasCost && A.T.some((t) => t.cost != null)) {
     const dear = A.T.filter((t) => t.cost != null).sort((a, b) => b.cost - a.cost)[0];
-    story.push({ text: `The costliest run was ${money(dear.cost)} over ${dear.n} stops: “${dear.prompt.slice(0, 70)}”.`, ref: ['train', dear.id] });
+    story.push({ text: `The highest recorded run cost was ${money(dear.cost)} over ${dear.n} stops: “${dear.prompt.slice(0, 70)}”.`, ref: ['train', dear.id] });
   } else {
     const big = [...A.T].sort((a, b) => b.n - a.n)[0];
     story.push({ text: `The longest run made ${fmt(big.n)} calls in ${big.project}: “${big.prompt.slice(0, 70)}”.`, ref: ['train', big.id] });
@@ -160,9 +227,21 @@ function renderHeader() {
   const needs = T.risky + T.unchecked + T.blocked;
   document.getElementById('stats').innerHTML = [
     ['Runs', fmt(T.trains)], ['Tool calls', fmt(T.calls)], ...(DATA.hasCost ? [[COST, money(T.cost)]] : []),
-    ['Needs a person', fmt(needs), needs ? 'bad' : ''], ['Errors', fmt(T.errors), T.errors ? 'warn' : ''],
+    ['Review flags', fmt(needs), needs ? 'bad' : ''], ['Errors', fmt(T.errors), T.errors ? 'warn' : ''],
   ].map(([k, v, c]) => `<div><dt>${k}</dt><dd class="${c || ''}">${v}</dd></div>`).join('')
-    + `<p class="note">${needs ? [T.risky && `${fmt(T.risky)} high-risk with no rule`, T.blocked && `${fmt(T.blocked)} blocked or turned down`, T.unchecked && `${fmt(T.unchecked)} unchecked`].filter(Boolean).join(' · ') + '.' : 'Nothing flagged in this range.'}${DATA.hasCost ? (DATA.costKind === 'reported' ? ' Cost as reported by the agent.' : ' ' + esc(DATA.costNote || 'Cost estimated at API list prices.')) : ''}</p>`;
+    + `<p class="note">${needs ? [T.risky && `${plural(T.risky, 'high-risk flag')}`, T.blocked && `${plural(T.blocked, 'decision flag')}`, T.unchecked && `${fmt(T.unchecked)} unchecked`].filter(Boolean).join(' · ') + '.' : 'Nothing flagged in this range.'}${DATA.hasCost ? (DATA.costKind === 'reported' ? ' Cost as reported by the agent.' : ' ' + esc(DATA.costNote || 'Cost estimated at API list prices.')) : ''}</p>`;
+  if (DATA.hasCost && T.trains) {
+    const note = document.querySelector('#stats .note');
+    const sources = [...new Set(A.T.map(t => t.source))];
+    note.append(' Cost coverage by source (runs with data): ' + sources.map(source => {
+      const runs = A.T.filter(t => t.source === source);
+      return source + ' ' + runs.filter(t => t.cost != null).length + '/' + runs.length;
+    }).join(', ') + '. Missing costs are excluded.');
+  }
+  renderReview();
+  if (A.T.some(t => allStops(t).some(s => s[3] && s[4] === 'unknown'))) {
+    document.querySelector('#stats .note').append(' Unknown coverage means the log cannot establish whether a policy applied.');
+  }
   const { head, story } = writeStory();
   document.getElementById('headline').textContent = head;
   const storyEl = document.getElementById('story'); storyEl.innerHTML = '';
@@ -249,7 +328,7 @@ document.querySelectorAll('#presets button').forEach((b) => b.addEventListener('
 
 /* ---------- shared animation ---------- */
 let playing = !still, live = [], gT, gFx, nextSpawn = 0, last = performance.now();
-// The red signal lamp (HAL's eye): glow, bezel, lamp. Marks what needs a person.
+// The red signal lamp (HAL's eye): glow, bezel, lamp. Marks what was flagged.
 function lamp(g, x, y, r) {
   el('circle', { class: 'lampglow', cx: x, cy: y, r: r * 2.8, fill: 'url(#lampglow)' }, g);
   el('circle', { class: 'bezel', cx: x, cy: y, r: r + 1.6 }, g);
@@ -307,7 +386,7 @@ function drawOverview() {
     cap(x, y, g);
     const t = el('text', { class: 'aname', x, y: y - capH / 2 - 12, 'text-anchor': 'middle' }, g); t.textContent = a.name;
     const s = el('text', { class: 'astat', x, y: y + capH / 2 + 20, 'text-anchor': 'middle' }, g);
-    s.textContent = `${a.share}% of moves` + (DATA.hasCost && a.cost ? ` · ${money(a.cost)}` : '');
+    s.textContent = `${a.share}% of moves` + (DATA.hasCost && a.priced ? ` · ${coveredCost(a)}` : '');
     const needs = a.blocked + a.risky + a.unchecked;
     if (needs) { lamp(g, x + 26, y - capH / 2 + 4, 6); const c = el('text', { class: 'cnt sig', x: x + 37, y: y - capH / 2 + 8 }, g); c.textContent = fmt(needs); }
     if (a.errors) { const c = el('text', { class: 'cnt err', x: x + 22, y: y + capH / 2 - 2 }, g); c.textContent = `${fmt(a.errors)} err`; }
@@ -389,7 +468,7 @@ function drawStations() {
     el('circle', { class: 'mark', cx: s.x, cy: s.y, r: s.r, fill: SOLID.has(s.lane) || s.lane === 'terminal' ? 'var(--fg)' : 'var(--panel)', ...(s.members ? { 'stroke-dasharray': '3 2.5' } : {}) }, g);
     const ly = s.lane === 'terminal' ? s.y - s.r - 12 : s.above ? s.y - s.r - 9 : s.y + s.r + 18;
     s.lbl = el('text', { class: 'lbl' + (s.lane === 'terminal' ? ' term' : ''), x: s.x, y: ly, 'text-anchor': 'middle' }, g); s.lbl.textContent = s.label;
-    const needs = (s.denied || 0) + (s.blocked || 0) + (s.risky || 0) + (s.unchecked || 0);
+    const needs = (s.pending || 0) + (s.unclear || 0) + (s.denied || 0) + (s.blocked || 0) + (s.risky || 0) + (s.unchecked || 0);
     const by = s.above ? s.y + s.r + 9 : s.y - s.r - 9; // opposite side to the label
     if (needs) { lamp(g, s.x + s.r + 8, by, 5); const c = el('text', { class: 'cnt sig', x: s.x + s.r + 17, y: by + 4 }, g); c.textContent = fmt(needs); }
     if (s.errors) { const c = el('text', { class: 'cnt err', x: s.x - s.r - 6, y: by + 4, 'text-anchor': 'end' }, g); c.textContent = `${fmt(s.errors)} err`; }
@@ -458,7 +537,7 @@ function setView(v, lane = null) {
   if (!A.T.length) return;
   (v === 'over' ? drawOverview : drawStations)();
   drawLegend(); drawCrumbs();
-  if (v === 'over') document.getElementById('mapfoot').textContent = 'Each line is a kind of work, found by grouping runs by the areas they pass through. Each big station is an area. Red trains passed something that needs a person. Select an area to open its stations.';
+  if (v === 'over') document.getElementById('mapfoot').textContent = 'Each line is a kind of work, found by grouping runs by the areas they pass through. Each big station is an area. Red trains passed something that was flagged. Select an area to open its stations.';
 }
 document.getElementById('v-over').addEventListener('click', () => { setView('over'); showDefault(); });
 document.getElementById('v-stn').addEventListener('click', () => { setView('stn'); showDefault(); });
@@ -502,8 +581,8 @@ function selectFamily(id) {
   ui.sel = 'fam:' + id; highlightFamily(id); drawLegend();
   svg.querySelectorAll('.area').forEach((g) => g.classList.remove('sel'));
   insp.innerHTML = `
-    <div><p class="eyebrow">Kind of work · ${esc(rangeWords())}</p><h2>${esc(f.name)}</h2><div class="tags"><span class="tag" style="--c:${f.c}"><i></i>${f.share}% of runs</span>${f.errors ? `<span class="tag err">${f.errors} errors</span>` : ''}${f.soft ? `<span class="tag sig">${f.soft} need a person</span>` : ''}</div></div>
-    <dl class="kv"><div><dt>Runs</dt><dd>${fmt(f.trains)}</dd></div><div><dt>Stops per run</dt><dd>${f.avgStops}</dd></div><div><dt>${COST} each</dt><dd>${money(f.avgCost)}</dd></div></dl>
+    <div><p class="eyebrow">Kind of work · ${esc(rangeWords())}</p><h2>${esc(f.name)}</h2><div class="tags"><span class="tag" style="--c:${f.c}"><i></i>${f.share}% of runs</span>${f.errors ? `<span class="tag err">${f.errors} errors</span>` : ''}${f.soft ? `<span class="tag sig">${f.soft} flagged</span>` : ''}</div></div>
+    <dl class="kv"><div><dt>Runs</dt><dd>${fmt(f.trains)}</dd></div><div><dt>Stops per run</dt><dd>${f.avgStops}</dd></div><div><dt>${COST} each (${f.priced}/${f.trains})</dt><dd>${money(f.avgCost)}</dd></div></dl>
     <div class="sec"><h3>Usual route</h3><div class="route"><span>Start</span>›${f.route.map((l) => `<span>${esc(DATA.lanes[l])}</span>`).join('›')}›<span>Finish</span></div></div>
     <div class="sec"><h3>Busiest stations</h3><ul class="list">${f.topStations.map(([sid, n]) => `<li><button type="button" data-stn="${sid}">${esc(st[sid]?.label)}</button><b>${fmt(n)}</b></li>`).join('')}</ul></div>
     <div class="sec"><h3>${DATA.hasCost ? 'Costliest' : 'Longest'} runs of this kind</h3><ul class="quotes">${f.samples.map((q) => `<li>${esc(q)}</li>`).join('')}</ul></div>
@@ -514,8 +593,8 @@ function selectFamily(id) {
 function showArea(id) {
   const a = A.area[id]; if (!a) return;
   insp.innerHTML = `
-    <div><p class="eyebrow">Area · ${esc(rangeWords())}</p><h2>${esc(a.name)}</h2><div class="tags"><span class="tag" style="--c:${LANE_C[id]}"><i></i>${a.share}% of moves</span>${a.errors ? `<span class="tag err">${a.errors} errors</span>` : ''}${a.unchecked ? `<span class="tag sig">${a.unchecked} unchecked</span>` : ''}${a.blocked ? `<span class="tag sig">${a.blocked} blocked or turned down</span>` : ''}${a.risky ? `<span class="tag sig">${a.risky} high-risk, no rule</span>` : ''}</div></div>
-    <dl class="kv"><div><dt>Calls</dt><dd>${fmt(a.calls)}</dd></div><div><dt>Stations</dt><dd>${a.stations}</dd></div><div><dt>${COST}</dt><dd>${money(DATA.hasCost ? a.cost : null)}</dd></div></dl>
+    <div><p class="eyebrow">Area · ${esc(rangeWords())}</p><h2>${esc(a.name)}</h2><div class="tags"><span class="tag" style="--c:${LANE_C[id]}"><i></i>${a.share}% of moves</span>${a.errors ? `<span class="tag err">${a.errors} errors</span>` : ''}${a.unchecked ? `<span class="tag sig">${a.unchecked} unchecked</span>` : ''}${a.blocked ? `<span class="tag sig">${a.blocked} decision flags</span>` : ''}${a.risky ? `<span class="tag sig">${a.risky} high-risk flags</span>` : ''}</div></div>
+    <dl class="kv"><div><dt>Calls</dt><dd>${fmt(a.calls)}</dd></div><div><dt>Stations</dt><dd>${a.stations}</dd></div><div><dt>${COST}</dt><dd>${coveredCost(a)}</dd></div></dl>
     <div class="sec"><h3>Busiest stations</h3><ul class="list">${a.top.map((sid) => `<li><button type="button" data-stn="${sid}">${esc(st[sid].label)}</button><b>${fmt(st[sid].calls)}${st[sid].errors ? ` · <span style="color:var(--danger)">${st[sid].errors} err</span>` : ''}</b></li>`).join('')}</ul></div>
     ${ui.view === 'over' ? `<div class="acts"><button class="btn" type="button" id="openarea">Open this area’s stations</button></div>` : ''}`;
   insp.querySelectorAll('[data-stn]').forEach((b) => b.addEventListener('click', () => go(['station', b.dataset.stn])));
@@ -535,20 +614,20 @@ function selectStation(id) {
   applyLabels();
   const term = s.lane === 'terminal';
   const from = A.edges.filter((e) => e.b === id && e.a !== id).slice(0, 5), to = A.edges.filter((e) => e.a === id && e.b !== id).slice(0, 5);
-  const bad = (s.errors || 0) + (s.unchecked || 0), soft = (s.denied || 0) + (s.blocked || 0);
+  const bad = (s.errors || 0) + (s.unchecked || 0), soft = (s.pending || 0) + (s.unclear || 0) + (s.denied || 0) + (s.blocked || 0);
   const flow = (list, key) => list.length ? `<ul class="list">${list.map((e) => `<li><button type="button" data-go="${e[key]}">${esc(st[e[key]]?.label || e[key])}</button><b>${fmt(e.n)}</b></li>`).join('')}</ul>` : '<p class="note">None</p>';
   const samples = (s.samples || []).sort((a, b) => b.t - a.t);
-  const show = [...samples.filter((x) => x.status !== 'risky').slice(0, 4), ...samples.filter((x) => x.status === 'risky').slice(0, 6)];
+  const show = [...samples.filter((x) => !x.risk).slice(0, 4), ...samples.filter((x) => x.risk).slice(0, 6)];
   insp.innerHTML = `
     <div><p class="eyebrow">${s.members ? 'Quieter stations' : 'Station'} · ${esc(rangeWords())}</p><h2>${esc(s.members ? `${s.members.length} more ${DATA.lanes[s.lane].toLowerCase()} stations` : s.label)}</h2>
-      <div class="tags">${!term ? `<span class="tag" style="--c:${LANE_C[s.lane]}"><i></i>${esc(DATA.lanes[s.lane])}</span>` : ''}${s.errors ? `<span class="tag err">${s.errors} errors</span>` : ''}${s.unchecked ? `<span class="tag sig">${s.unchecked} unchecked</span>` : ''}${soft ? `<span class="tag sig">${soft} blocked or turned down</span>` : ''}${s.risky ? `<span class="tag sig">${s.risky} high-risk, no rule</span>` : ''}</div></div>
+      <div class="tags">${!term ? `<span class="tag" style="--c:${LANE_C[s.lane]}"><i></i>${esc(DATA.lanes[s.lane])}</span>` : ''}${s.errors ? `<span class="tag err">${s.errors} errors</span>` : ''}${s.unchecked ? `<span class="tag sig">${s.unchecked} unchecked</span>` : ''}${soft ? `<span class="tag sig">${soft} decision flags</span>` : ''}${s.risky ? `<span class="tag sig">${s.risky} high-risk flags</span>` : ''}</div></div>
     <dl class="kv">
       <div><dt>Calls</dt><dd>${fmt(s.calls)}</dd></div>
       <div><dt>${term ? 'Runs' : 'Error rate'}</dt><dd class="${s.errors ? 'bad' : ''}">${term ? fmt(A.T.length) : (100 * (s.errors || 0) / Math.max(1, s.calls)).toFixed(1) + '%'}</dd></div>
-      <div><dt>${id === 'reply' ? COST + ' of replies' : COST}</dt><dd>${DATA.hasCost && s.cost != null ? money(s.cost) : 'n/a'}</dd></div>
+      <div><dt>${id === 'reply' ? COST + ' of replies' : COST}</dt><dd>${coveredCost(s)}</dd></div>
     </dl>
     ${s.members ? `<div class="sec"><h3>Folded in here</h3><ul class="list">${s.members.map((m) => `<li><span>${esc(m.label)}</span><b>${fmt(m.calls)}${m.errors ? ` · <span style="color:var(--danger)">${m.errors} err</span>` : ''}</b></li>`).join('')}</ul><p class="note">Each line names its ${MAXPER} busiest stations (flagged ones first). Narrow the time range or open this area to see these on their own.</p></div>` : ''}
-    ${!term && !s.members ? `<p class="note">Used in ${fmt(s.visits)} of ${fmt(A.T.length)} runs, usually ${s.avgPos < .33 ? 'early' : s.avgPos > .66 ? 'late' : 'midway'}.${DATA.hasCost ? ' Cost is the model time spent deciding to make these calls.' : ''}</p>` : ''}
+    ${!term && !s.members ? `<p class="note">Used in ${fmt(s.visits)} of ${fmt(A.T.length)} runs, usually ${s.avgPos < .33 ? 'early' : s.avgPos > .66 ? 'late' : 'midway'}.${DATA.hasCost ? ' Cost covers only calls with model pricing data.' : ''}</p>` : ''}
     <div class="flows"><div class="sec"><h3>Arrives from</h3>${flow(from, 'a')}</div><div class="sec"><h3>Goes on to</h3>${flow(to, 'b')}</div></div>
     ${s.examples?.length && !s.members && !DATA.redacted ? `<div class="sec"><h3>Typical calls</h3><ul class="ex">${s.examples.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></div>` : ''}
     ${show.length ? `<div class="sec"><h3>What to look at</h3><ul class="ex flagged">${show.map((x) => `<li class="${x.status}"><span class="st">${STATUS_NAME[x.status] || x.status} · ${dShort(x.t)}</span> ${esc(x.cmd)}<span class="msg">${esc(x.msg)}</span></li>`).join('')}</ul></div>` : ''}
@@ -572,9 +651,13 @@ function traceTrain(t) {
   A.stations.forEach((s) => s.g?.classList.toggle('on', ids.has(s.id)));
   xfers.forEach((p) => p.classList.toggle('on', ids.has(p.dataset.a) && ids.has(p.dataset.b)));
   const f = famC[t.family] || { name: 'Other work', c: 'var(--f5)' };
-  insp.innerHTML = `<div><p class="eyebrow">Train</p><h2>${esc(t.prompt)}</h2><div class="tags"><span class="tag" style="--c:${f.c}"><i></i>${esc(f.name)}</span>${t.errors ? `<span class="tag err">${t.errors} errors</span>` : ''}${t.soft ? `<span class="tag sig">${t.soft} need a person</span>` : ''}</div></div>
+  insp.innerHTML = `<div><p class="eyebrow">Train</p><h2>${esc(t.prompt)}</h2><div class="tags"><span class="tag" style="--c:${f.c}"><i></i>${esc(f.name)}</span>${t.errors ? `<span class="tag err">${t.errors} errors</span>` : ''}${t.soft ? `<span class="tag sig">${t.soft} flagged</span>` : ''}</div></div>
     <dl class="kv"><div><dt>Stops</dt><dd>${fmt(t.n)}</dd></div><div><dt>Sub-agents</dt><dd>${t.branches.length}</dd></div><div><dt>${COST}</dt><dd>${money(t.cost)}</dd></div></dl>
     <p class="note">${esc(t.project)} · ${esc(t.source)} · ${new Date(t.t).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}. Its route is highlighted, and the train is replaying.</p>
+    ${allStops(t).map(([i, code, , , policy, cmd]) => {
+      const kind = code ? STATUS_KEYS[code] : policy;
+      return kind ? `<p class="note">${esc(CAT[i].label)} · ${STATUS_NAME[kind]}${cmd ? '<br><code>' + esc(cmd) + '</code>' : ''}</p>` : '';
+    }).join('')}
     <div class="acts"><button class="btn ghost" type="button" id="replay">Replay</button></div>`;
   const replay = () => { clearTrains(); setPlay(true); runStationTrain(t, { hop: t.n > 60 ? 70 : 300 }); };
   insp.querySelector('#replay').addEventListener('click', replay);
@@ -591,6 +674,12 @@ function renderBoard() {
   const filt = document.getElementById('filter');
   const what = ui.famFilter ? (famC[ui.famFilter]?.name || 'this kind') : ui.project;
   filt.innerHTML = (what ? `Showing ${esc(what)} only <button type="button" id="clearf">Show all</button> ` : '') + (rows.length > BOARD_MAX ? `<span>First ${BOARD_MAX} of ${fmt(rows.length)}</span>` : '');
+  if (DATA.hasCost && rows.length) {
+    const priced = rows.filter(t => t.cost != null);
+    const amount = priced.reduce((sum,t) => sum + t.cost, 0);
+    filt.append(' · ' + (priced.length ? COST + ' ' + money(amount) : 'Cost unavailable') +
+      ' (' + priced.length + '/' + rows.length + ' runs)');
+  }
   filt.querySelector('#clearf')?.addEventListener('click', () => { ui.famFilter = null; ui.project = null; renderBoard(); });
   tb.innerHTML = '';
   const frag = document.createDocumentFragment();

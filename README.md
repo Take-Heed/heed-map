@@ -46,8 +46,14 @@ Home folder paths (`C:\Users\…`) are scrubbed to `~`.
   **Line** = an area: Look things up, Change things, Run and test, Send and ship, The web, Agents and tools.
 - It works for non-coding agents too. MCP tools are sorted by their verb, so a support or finance
   agent gets stations like `Zendesk: look up`, `Stripe: move money`, `Gmail: send`.
-- **The red lamp means a person should look:** a high-risk call that went through with no rule,
-  a call that was blocked or turned down, or a call that went unchecked. High-risk is a first guess
+- **The red lamp means a person should look:** open **Recommended reviews** to see records grouped
+  by station, source and finding. Select a run and choose **Inspect run** to see its trace.
+  Unknown coverage means the log lacks policy evidence. Only an explicit miss is labeled
+  “no policy match”. A policy match alone does not establish human approval.
+- **Cost coverage** counts runs with cost data in the selected range. Missing costs are excluded.
+  Station and area fractions count calls with attributed cost. A partially priced run can omit
+  unpriced work. Sources may overlap, so totals count records across logs.
+- **Risk classification.** High-risk is a first guess
   for logs with no policy engine: destructive shell and SQL, code that writes data, deploys,
   pushes to main or production, moving money, deleting records.
 - **Time:** drag across the daily bars, use the presets, or step with ‹ ›. Every number on the page

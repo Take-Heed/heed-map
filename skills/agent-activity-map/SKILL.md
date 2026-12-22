@@ -27,7 +27,7 @@ red lamp on calls a person should have looked at.
    If `uvx` is missing, use `pipx run heed-map` or `pip install heed-map && heed-map`.
    `uvx heed-map sources` lists what was found if the map looks empty.
 3. Tell the user the file path and how to read it: trains are runs, stations are kinds of action,
-   red lamps are calls worth a look (high-risk with no rule, blocked, or unchecked).
+   open Recommended reviews for grouped findings. Unknown coverage does not prove a missing rule. Red lamps are calls worth a look (high-risk with uncertain coverage, explicit misses, shadow checks or decision flags).
 4. Answer their question in a sentence or two from what you know of the session, then point them to
    the map for the full picture. Don't claim exact costs: Claude Code cost is estimated at API list
    prices (not a subscription bill; `--no-cost` hides it, `--prices` sets the user's own rates), and

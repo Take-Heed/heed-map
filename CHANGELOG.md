@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.5 (2026-12-22)
+
+- Distinguish unknown policy coverage from explicit misses, approvals, shadow checks,
+  pending decisions and fail-open events.
+- Open Recommended reviews to inspect related runs grouped by station, source and finding.
+  Groups include sub-agent calls and follow the selected date range.
+- Show how many runs have cost data and exclude missing prices from totals and averages.
+- Keep wide tables and the map within scrollable panels on narrow screens.
+
 ## 0.1.4 (2026-12-09)
 
 - **The map is written to your temp folder** by default (`heed-map/heed-line-map.html`), not the

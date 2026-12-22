@@ -16,7 +16,11 @@ from ..util import iso, project_of, read_jsonl, scrub, try_epoch
 
 NAME = "Heed plugin"
 GAP = 30 * 60
-STATUS = {"allow": "ok", "deny": "blocked", "block": "blocked", "hold": "denied", "require_approval": "denied", "pending": "denied"}
+STATUS = {
+    "allow": "ok", "approved": "ok", "grace": "ok", "shadow": "ok", "gate": "pending",
+    "deny": "blocked", "block": "blocked", "denied": "denied", "blocked": "blocked",
+    "hold": "pending", "require_approval": "pending", "pending": "pending",
+}
 CANDIDATES = ["~/.heed/logs/heed_audit.jsonl", "~/.hermes/logs/heed_audit.jsonl", "%APPDATA%/Heed/logs/heed_audit.jsonl", "%LOCALAPPDATA%/Heed/logs/heed_audit.jsonl"]
 
 
@@ -81,15 +85,40 @@ def name_train(calls: list) -> str:
 
 
 def stop(r: dict, name: str, args: dict) -> dict:
-    st = STATUS.get(str(r.get("decision", "allow")).lower(), "ok")
+    decision = str(r.get("decision", "")).lower()
+    st = STATUS.get(decision, "unclear")
     reason = str(r.get("reason", ""))
-    if st == "ok" and "fail open" in reason.lower():
-        st = "unchecked"
-    cls = r.get("classification") or {}
-    risk = None
-    if (cls.get("risk_level") or "") in ("high", "critical") and st == "ok":
-        risk = f"{cls.get('risk_level')} risk: {(cls.get('action_type') or 'unknown').replace('_', ' ')}"
-    return make_stop(name, args, st, reason, None, risk if risk else ("" if st == "ok" else None))
+    detail = reason.strip().lower()
+    # classification.rule_id identifies a classifier pattern, not a policy.
+    match = r.get("policy_match")
+    matched = bool(r.get("policy_id") or match is True or (isinstance(match, dict) and
+                   any(match.get(k) for k in ("policy_id", "policy_name", "mode"))))
+    policy = "unknown"
+    if decision == "grace":
+        policy = "grace"
+    elif matched:
+        policy = "matched"
+    elif detail == "no policy match" or match is False:
+        policy = "unmatched"
+    reviewer_reasons = {"human approved", "approved by reviewer"}
+    if r.get("rule_id"):
+        reviewer_reasons.add("approved by reviewer under rule " + str(r["rule_id"]).lower())
+    if st == "ok":
+        if "fail open" in detail:
+            st = "unchecked"
+        elif decision == "approved" or detail in reviewer_reasons:
+            policy = "approved"
+        elif detail == "auto-approved by policy":
+            policy = "matched"
+        elif decision == "shadow" or detail.startswith("shadow mode") or (isinstance(match, dict) and match.get("mode") == "shadow"):
+            policy = "shadow"
+        elif detail.startswith("unknown policy mode"):
+            st = "unclear"
+
+    high = (r.get("classification") or {}).get("risk_level") in ("high", "critical")
+    stop = make_stop(name, args, st, reason, None, "High risk" if high else "")
+    stop["policy"] = policy
+    return stop
 
 
 def load(paths: list, since: float = 0, where: str = "") -> dict:

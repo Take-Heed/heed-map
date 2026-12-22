@@ -164,13 +164,13 @@ def calls_and_results(rows: list):
         mid = m.get("id") or e.get("uuid")
         if mid not in msg_cost and m.get("usage"):
             cost = message_cost(m.get("model", ""), m["usage"])
-            msg_cost[mid] = cost or 0.0
+            msg_cost[mid] = cost
             if cost is None and m.get("model") not in (None, "<synthetic>"):
                 unpriced.add(m.get("model"))
         for b in m.get("content") or []:
             if isinstance(b, dict) and b.get("type") == "tool_use":
                 msg_tools[mid].append(b.get("id", ""))
-    tool_cost = {tid: msg_cost.get(mid, 0.0) / len(tids) for mid, tids in msg_tools.items() for tid in tids}
+    tool_cost = {tid: msg_cost[mid] / len(tids) if msg_cost.get(mid) is not None else None for mid, tids in msg_tools.items() for tid in tids}
     events, seen = [], set()
     for e in rows:
         ts = e.get("timestamp", "")
@@ -196,7 +196,7 @@ def make_stops(evs, results, tool_cost):
     out = []
     for (_, cid, name, inp, _ts) in evs:
         status, msg = results.get(cid, ("ok", ""))
-        out.append(make_stop(name, inp, status, msg, round(tool_cost.get(cid, 0.0), 5)))
+        out.append(make_stop(name, inp, status, msg, round(tool_cost[cid], 5) if tool_cost.get(cid) is not None else None))
     return out
 
 
@@ -242,7 +242,7 @@ def load(roots: list, since: float = 0) -> dict:
                     # Keep sub-agents that made no tool calls too: they still answer one "Start a sub-agent"
                     # call each, and dropping them shifted every later sub-agent onto the wrong call.
                     subs.append({"start": start or "", "evs": scalls, "res": sres, "cost": scost,
-                                 "extra": sum(e[1] for e in sev if e[0] == "reply")})
+                                 "extra": sum(e[1] or 0 for e in sev if e[0] == "reply")})
                 subs.sort(key=lambda s: s["start"])
                 state = {"turn": [], "prompt": None, "reply": 0.0, "idx": 0}
 
@@ -263,7 +263,7 @@ def load(roots: list, since: float = 0) -> dict:
                         cost = sum(x["c"] or 0 for x in stops) + state["reply"] + quiet_subs + sum(b["cost"] for b in branches)
                         trains.append({"id": f"cc-{sess.stem[:6]}-{state['idx']}", "source": NAME, "project": proj,
                                        "when": turn[0][4], "prompt": scrub(state["prompt"] or "(continued)", 140),
-                                       "cost": round(cost, 4), "replyCost": round(state["reply"], 5), "stops": stops, "branches": branches})
+                                       "cost": round(cost, 4) if cost or any(x["c"] is not None for x in stops) else None, "replyCost": round(state["reply"], 5), "stops": stops, "branches": branches})
                     state.update(turn=[], prompt=None, reply=0.0)
 
                 for ev in events:
@@ -271,7 +271,7 @@ def load(roots: list, since: float = 0) -> dict:
                         flush()
                         state["prompt"] = ev[1]
                     elif ev[0] == "reply":
-                        state["reply"] += ev[1]
+                        state["reply"] += ev[1] or 0
                     else:
                         state["turn"].append(ev)
                 flush()
