@@ -1,6 +1,6 @@
 const fs = require('node:fs'), assert = require('node:assert/strict');
 const html = fs.readFileSync(process.argv[2], 'utf8');
-const data = JSON.parse(html.split('const DATA = ')[1].split(';\n')[0]);
+const data = JSON.parse(html.split('const DATA = ')[1].split(/;\r?\n/)[0]);
 const js = html.slice(html.indexOf('const LANE_ORDER'),html.indexOf('function writeStory()')).replace(/\/\/ Theme:[\s\S]*?const MAXPER/,'const MAXPER');
 class Element {
   children = []; selectedIndex = 0;
