@@ -30,7 +30,7 @@ jobs:
         shell: bash
         run: |
           if [ -f test-output.txt ]; then
-            awk '/^(FAIL|ERROR):/{flag=1} flag{print; n++} n>80{exit}' test-output.txt \
+            grep -vE '\.\.\. ok[[:space:]]*$' test-output.txt | grep -vE '^[[:space:]]*$' | head -120 \
               | sed -e 's/%/%25/g' -e 's/\r/%0D/g' -e 's/]/%5D/g' \
               | while IFS= read -r line; do echo "::error::$line"; done
           fi
