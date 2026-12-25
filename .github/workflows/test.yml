@@ -13,7 +13,31 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: ${{ matrix.python }}
-      - run: python -m unittest discover -s tests -v
+      - name: Run tests (output captured for diagnosis)
+        shell: bash
+        run: |
+          python -m unittest discover -s tests -v > test-output.txt 2>&1
+          echo "test_exit=$?" >> "$GITHUB_ENV"
+      - name: Upload test output
+        if: always()
+        uses: actions/upload-artifact@v5
+        with:
+          name: test-output-${{ matrix.os }}-${{ matrix.python }}
+          path: test-output.txt
+          if-no-files-found: warn
+      - name: Surface failures as annotations
+        if: always()
+        shell: bash
+        run: |
+          if [ -f test-output.txt ]; then
+            awk '/^(FAIL|ERROR):/{flag=1} flag{print; n++} n>80{exit}' test-output.txt \
+              | sed -e 's/%/%25/g' -e 's/\r/%0D/g' -e 's/]/%5D/g' \
+              | while IFS= read -r line; do echo "::error::$line"; done
+          fi
+      - name: Fail if tests failed
+        if: always()
+        shell: bash
+        run: exit "${test_exit:-1}"
   # The oldest Python heed-map supports. Newer runner images no longer ship 3.9, so use the official image.
   python-3-9:
     runs-on: ubuntu-latest
