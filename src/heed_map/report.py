@@ -139,9 +139,14 @@ def build(datasets: list, dst: Path, redact: bool = False, cost_note: str = "") 
             .replace("__TITLE__", "Heed Line Map")
             .replace("__SCRIPT__", asset("report.js").decode())
             .replace("__DATA__", json.dumps(data, separators=(",", ":")).replace("</", "<\\/")))
+    # Deterministic LF output: on Windows, git autocrlf hands us CRLF asset bytes and
+    # write_text would translate them again into \r\r\n, which breaks byte-level consumers
+    # (e.g. tests/test_review.cjs). Normalize, then write without newline translation.
+    html = html.replace("\r\n", "\n").replace("\r", "\n")
     dst = Path(dst)
     dst.parent.mkdir(parents=True, exist_ok=True)
-    dst.write_text(html, encoding="utf-8")
+    with open(dst, "w", encoding="utf-8", newline="\n") as f:
+        f.write(html)
     return {"path": dst, "bytes": len(html), "trains": len(trains), "calls": sum(len(all_stops(t)) for t in trains),
             "stations": len(cat), "from": datetime.fromtimestamp(trains[0]["_t"], tz=timezone.utc).strftime("%Y-%m-%d"),
             "to": datetime.fromtimestamp(trains[-1]["_t"], tz=timezone.utc).strftime("%Y-%m-%d"),
