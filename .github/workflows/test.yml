@@ -26,7 +26,7 @@ jobs:
           path: test-output.txt
           if-no-files-found: warn
       - name: Surface failures as annotations
-        if: always()
+        if: failure()
         shell: bash
         run: |
           if [ -f test-output.txt ]; then
